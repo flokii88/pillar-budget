@@ -116,7 +116,7 @@ export function reconcileWithExistingTransactions(
 }
 
 /**
- * Applies Budget Flow categorization_rules and fixed_expenses matching to synced bank transactions.
+ * Applies Pillar Budget categorization_rules and fixed_expenses matching to synced bank transactions.
  */
 export function applyCategorizationAndFixedExpenses(
   records: readonly StoredTransactionRecord[],

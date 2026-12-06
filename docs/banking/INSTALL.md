@@ -1,4 +1,7 @@
-# Guide d'installation & d'exploitation — Open Banking (Budget Flow)
+# Guide d'installation & d'exploitation — Open Banking (Pillar Budget)
+
+> [!TIP]
+> Pour le guide pas-à-pas complet dédié à **Enable Banking** (architecture, création de l'application, Docker Compose, dépannage), consultez [`ENABLE_BANKING.md`](./ENABLE_BANKING.md).
 
 La synchronisation bancaire est une fonctionnalité **optionnelle** et **désactivée par défaut** (`BANKING_ENABLED=false`). L'import CSV reste toujours disponible comme chemin de référence.
 
@@ -6,10 +9,10 @@ La synchronisation bancaire est une fonctionnalité **optionnelle** et **désact
 
 ## 1. Prérequis
 
-- Une instance **Budget Flow** exposée en **HTTPS** (obligatoire ; le sidecar refuse de démarrer en HTTP).
+- Une instance **Pillar Budget** exposée en **HTTPS** (obligatoire ; le sidecar refuse de démarrer en HTTP).
 - **PocketBase ≥ 0.23** : **aucune migration manuelle requise** — au démarrage (`BANKING_ENABLED=true`), `banking-sidecar` crée automatiquement les collections `bank_connections` (règles `null`) et `bank_accounts`, et ajoute les champs bancaires sur `transactions` de façon additive et idempotente via l'API superuser.
 - Un compte développeur gratuit sur le Control Panel **Enable Banking** (https://enablebanking.com/cp/).
-- **Isolation multi-foyers (T13)** : chaque foyer doit disposer de sa **propre instance** dédiée (base `pb_data` + `banking-sidecar` + clé de chiffrement propres). Budget Flow ne fournit pas de mode multi-tenant mutualisé.
+- **Isolation multi-foyers (T13)** : chaque foyer doit disposer de sa **propre instance** dédiée (base `pb_data` + `banking-sidecar` + clé de chiffrement propres). Pillar Budget ne fournit pas de mode multi-tenant mutualisé.
 
 ---
 
@@ -18,7 +21,7 @@ La synchronisation bancaire est une fonctionnalité **optionnelle** et **désact
 ### Environnement `SANDBOX` (tests sans vraies données)
 1. Connectez-vous sur https://enablebanking.com/cp/.
 2. Créez une application `SANDBOX`, générez ou importez un certificat RSA 4096 bits, et renseignez votre URL de retour : `https://<votre-domaine>/api/banking/callback`.
-3. Enregistrez la clé privée `.pem` **en dehors** du dépôt Git et **en dehors** de `pb_data` (ex. `/etc/budget-flow/secrets/enable_banking.pem`, permissions `chmod 600`).
+3. Enregistrez la clé privée `.pem` **en dehors** du dépôt Git et **en dehors** de `pb_data` (ex. `/etc/pillar-budget/secrets/enable_banking.pem`, permissions `chmod 600`).
 
 ### Environnement `PRODUCTION` (vrais comptes bancaires)
 1. Une application `SANDBOX` ne peut pas passer en `PRODUCTION` : créez une **seconde application** en environnement `PRODUCTION`.
@@ -49,7 +52,7 @@ La synchronisation bancaire est une fonctionnalité **optionnelle** et **désact
 4. Démarrez la stack :
    ```bash
    GHCR_REPO=<owner>/<repo> \
-   ENABLE_BANKING_PRIVATE_KEY_HOST_PATH=/etc/budget-flow/secrets/enable_banking.pem \
+   ENABLE_BANKING_PRIVATE_KEY_HOST_PATH=/etc/pillar-budget/secrets/enable_banking.pem \
      docker compose -f docker-compose.banking.yml up -d
    ```
 
@@ -57,7 +60,7 @@ La synchronisation bancaire est une fonctionnalité **optionnelle** et **désact
 
 ## 4. Limites connues & conformité
 
-- **Rôle de l'agrégateur** : Budget Flow n'est ni un établissement financier ni un prestataire de services de paiement (AISP). L'accès lecture seule est opéré par Enable Banking (Enable Banking Oy, Finlande).
+- **Rôle de l'agrégateur** : Pillar Budget n'est ni un établissement financier ni un prestataire de services de paiement (AISP). L'accès lecture seule est opéré par Enable Banking (Enable Banking Oy, Finlande).
 - **Expiration du consentement** : selon les banques (DSP2), le consentement expire au bout de **90 à 180 jours** (`maximum_consent_validity`). Une bannière s'affiche dans l'application 14 jours avant expiration.
 - **Quotas** : les banques limitent généralement à ~4 accès/jour/compte hors présence de l'utilisateur.
 - **Opérations en attente (`pending`)** : exclues du MVP ; seules les opérations comptabilisées (`BOOK`) sont synchronisées (délai bancaire habituel de 1 à 3 jours).

@@ -211,7 +211,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     if (!generatedKey) return
     const content = [
       '====================================================',
-      '  BUDGET FLOW — CLE DE SECOURS PERSONNELLE',
+      '  PILLAR BUDGET — CLE DE SECOURS PERSONNELLE',
       '====================================================',
       '',
       `Compte (Email) : ${email.trim().toLowerCase()}`,
@@ -219,7 +219,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       `Clé de secours : ${generatedKey}`,
       '',
       'Conservez ce fichier en lieu sûr (ex: gestionnaire de mots de passe).',
-      'Cette clé vous permet de réinitialiser votre mot de passe sur Budget Flow',
+      'Cette clé vous permet de réinitialiser votre mot de passe sur Pillar Budget',
       'sans avoir besoin de serveur e-mail (SMTP).',
       '====================================================',
     ].join('\n')
@@ -228,7 +228,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `budget-flow-recovery-key-${email.trim().split('@')[0] || 'user'}.txt`
+    a.download = `pillar-budget-recovery-key-${email.trim().split('@')[0] || 'user'}.txt`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -320,8 +320,8 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         <div className="flex items-center gap-2.5">
           <LogoIcon className="w-8 h-8 shadow-sm" />
           <div>
-            <p className="text-sm font-bold text-gray-900 dark:text-white leading-tight">Budget</p>
-            <p className="text-xs font-semibold text-primary-600 dark:text-primary-400 leading-tight">Flow</p>
+            <p className="text-sm font-bold text-gray-900 dark:text-white leading-tight">Pillar</p>
+            <p className="text-xs font-semibold text-primary-600 dark:text-primary-400 leading-tight">Budget</p>
           </div>
         </div>
 
@@ -939,7 +939,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       </div>
 
       <div className="text-center text-xs text-gray-400 pb-2">
-        Budget Flow • 55 / 25 / 20
+        Pillar Budget • 55 / 25 / 20
       </div>
     </div>
   )

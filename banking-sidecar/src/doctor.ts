@@ -3,7 +3,7 @@ import { parseConfig, ConfigError } from './config.js'
 import { EnableBankingProvider } from './providers/enableBanking.js'
 
 async function runDoctor(): Promise<void> {
-  process.stdout.write('Budget Flow banking-sidecar — Configuration Doctor\n')
+  process.stdout.write('Pillar Budget banking-sidecar — Configuration Doctor\n')
   process.stdout.write('--------------------------------------------------\n')
 
   let config

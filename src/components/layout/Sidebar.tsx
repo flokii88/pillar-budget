@@ -47,8 +47,8 @@ export default function Sidebar() {
           <div className="flex items-center gap-2.5">
             <LogoIcon className="w-8 h-8 shadow-sm" />
             <div>
-              <p className="text-sm font-bold text-gray-900 dark:text-white leading-tight">Budget</p>
-              <p className="text-xs font-semibold text-primary-600 dark:text-primary-400 leading-tight">Flow</p>
+              <p className="text-sm font-bold text-gray-900 dark:text-white leading-tight">Pillar</p>
+              <p className="text-xs font-semibold text-primary-600 dark:text-primary-400 leading-tight">Budget</p>
             </div>
           </div>
           <button

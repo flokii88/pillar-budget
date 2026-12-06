@@ -1,25 +1,67 @@
+# Pillar Budget — Production Docker Compose stack (front-end + optional Open Banking sidecar)
+#
+# Quick start (without bank sync):
+#   docker compose up -d
+#
+# With Open Banking (Enable Banking):
+#   1. cp banking-sidecar/.env.example .env.banking
+#   2. Fill .env.banking (set BANKING_ENABLED=true and your secrets — never commit this file)
+#   3. Set ENABLE_BANKING_PRIVATE_KEY_HOST_PATH=/path/to/enable_banking.pem in your .env or shell
+#   4. docker compose up -d
+#   See docs/banking/ENABLE_BANKING.md for the full setup guide.
+
 services:
-  budget-flow:
+  pillar-budget:
+    image: ghcr.io/flokii88/pillar-budget:latest
     build:
       context: .
       dockerfile: Dockerfile
       args:
-        # URL de l'instance PocketBase
         - VITE_POCKETBASE_URL=${VITE_POCKETBASE_URL:-http://127.0.0.1:8090}
-    container_name: budget-flow
+    container_name: pillar-budget
     restart: unless-stopped
     ports:
-      - "3000:80"
+      - "${PILLAR_BUDGET_PORT:-3000}:80"
+    depends_on:
+      banking-sidecar:
+        condition: service_healthy
 
-  # Optionnel : décommentez si vous souhaitez héberger PocketBase dans le même conteneur LXC
+  banking-sidecar:
+    image: ghcr.io/flokii88/pillar-budget-banking-sidecar:latest
+    build:
+      context: ./banking-sidecar
+      dockerfile: Dockerfile
+    container_name: pillar-budget-banking-sidecar
+    restart: unless-stopped
+    env_file:
+      # Disabled by default (BANKING_ENABLED=false) when .env.banking is absent
+      - path: .env.banking
+        required: false
+    environment:
+      - HOST=0.0.0.0
+      - PORT=3001
+    volumes:
+      # Mount your Enable Banking RSA private key read-only from outside the repo
+      - ${ENABLE_BANKING_PRIVATE_KEY_HOST_PATH:-/dev/null}:/run/secrets/enable_banking_private.pem:ro
+    expose:
+      - "3001"
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  # Optional: uncomment if you want to host PocketBase in the same Docker Compose stack
   # pocketbase:
   #   image: ghcr.io/muchobien/pocketbase:latest
-  #   container_name: budget-flow-pocketbase
+  #   container_name: pillar-budget-pocketbase
   #   restart: unless-stopped
   #   ports:
   #     - "8090:8090"
   #   volumes:
   #     - ./pb_data:/pb_data
+  #     - ./pb_migrations:/pb_migrations
   #   command:
   #     - --dir=/pb_data
+  #     - --migrationsDir=/pb_migrations
   #     - --http=0.0.0.0:8090

@@ -1,15 +1,15 @@
 <div align="center">
-  <h1><b>Budget Flow 💳🌊</b></h1>
+  <h1><b>Pillar Budget 💳🌊</b></h1>
   <p>
     <a href="./README.md">🇬🇧 English</a> &nbsp;|&nbsp; <a href="./README.fr.md">🇫🇷 Lire en Français</a>
   </p>
   <br />
   <p>
-    <img src="./docs/dashboard-preview.jpg" alt="Aperçu du tableau de bord Budget Flow" width="100%" />
+    <img src="./docs/dashboard-preview.jpg" alt="Aperçu du tableau de bord Pillar Budget" width="100%" />
   </p>
 </div>
 
-**Budget Flow** est une application web (PWA) auto-hébergeable de gestion de budget familial et personnel, fondée sur la méthode **55 / 25 / 20** (Essentiel, Loisirs, Épargne) et propulsée par **PocketBase** pour une maîtrise totale de vos données financières.
+**Pillar Budget** est une application web (PWA) auto-hébergeable de gestion de budget familial et personnel, fondée sur la méthode **55 / 25 / 20** (Essentiel, Loisirs, Épargne) et propulsée par **PocketBase** pour une maîtrise totale de vos données financières.
 
 ---
 
@@ -29,12 +29,12 @@ J'ai utilisé beaucoup d'applications de gestion de budget au fil des années, m
 
 ## 📋 Pré-requis (Installation Docker)
 
-Pour déployer **Budget Flow** et sa base de données **PocketBase** via Docker, vous aurez simplement besoin de :
+Pour déployer **Pillar Budget** et sa base de données **PocketBase** via Docker, vous aurez simplement besoin de :
 
 - **Docker Engine** (version 20.10+) et **Docker Compose** (v2+) installés sur votre machine, NAS ou serveur.
 - Deux ports disponibles sur votre hôte (par défaut) :
   - `8090` pour l'API et l'interface d'administration **PocketBase**.
-  - `3000` pour l'interface web **Budget Flow**.
+  - `3000` pour l'interface web **Pillar Budget**.
 
 *(Optionnel : Node.js 18+ et Git uniquement si vous souhaitez lancer ou compiler le projet en mode développement local depuis les sources).*
 
@@ -42,11 +42,11 @@ Pour déployer **Budget Flow** et sa base de données **PocketBase** via Docker,
 
 ## 🚀 Consignes d'installation
 
-L'installation se déroule en deux étapes : la mise en route de **PocketBase** (base de données), suivie du lancement de **Budget Flow** (application front-end).
+L'installation se déroule en deux étapes : la mise en route de **PocketBase** (base de données), suivie du lancement de **Pillar Budget** (application front-end).
 
 ### Étape 1 : Installer et configurer PocketBase
 
-Budget Flow s'appuie sur **PocketBase** pour stocker vos transactions, règles budgétaires, catégories, dépenses fixes et comptes du foyer.
+Pillar Budget s'appuie sur **PocketBase** pour stocker vos transactions, règles budgétaires, catégories, dépenses fixes et comptes du foyer.
 
 #### A. Lancer PocketBase
 Créez ou ajoutez le service `pocketbase` dans votre fichier `docker-compose.yml` :
@@ -55,7 +55,7 @@ Créez ou ajoutez le service `pocketbase` dans votre fichier `docker-compose.yml
 services:
   pocketbase:
     image: ghcr.io/muchobien/pocketbase:latest
-    container_name: budget-flow-pocketbase
+    container_name: pillar-budget-pocketbase
     restart: unless-stopped
     ports:
       - "8090:8090"
@@ -86,23 +86,49 @@ Si les migrations automatiques (`pb_migrations`) n'ont pas été montées, vous 
 
 ---
 
-### Étape 2 : Installer et lancer Budget Flow
+### Étape 2 : Installer et lancer Pillar Budget (et son sidecar Open Banking optionnel)
 
-Une fois PocketBase opérationnel, vous pouvez déployer **Budget Flow** directement via l'image Docker officielle `ghcr.io/flokii88/budget-flow:latest` :
+Une fois PocketBase opérationnel, vous pouvez déployer **Pillar Budget** et son **sidecar Open Banking** via les images Docker officielles (`ghcr.io/flokii88/pillar-budget:latest` et `ghcr.io/flokii88/pillar-budget-banking-sidecar:latest`), ou utiliser directement le fichier [`docker-compose.yml`](./docker-compose.yml) du dépôt :
 
-1. **Ajoutez le service `budget-flow` à votre `docker-compose.yml`** :
+1. **Ajoutez `pillar-budget` et `banking-sidecar` à votre `docker-compose.yml`** :
    ```yaml
    services:
-     budget-flow:
-       image: ghcr.io/flokii88/budget-flow:latest
-       container_name: budget-flow
+     pillar-budget:
+       image: ghcr.io/flokii88/pillar-budget:latest
+       container_name: pillar-budget
        restart: unless-stopped
        ports:
-         - "3000:80"
-   ```
+         - "${PILLAR_BUDGET_PORT:-3000}:80"
+       depends_on:
+         banking-sidecar:
+           condition: service_healthy
 
-2. **Démarrez le conteneur Budget Flow** :
+     banking-sidecar:
+       image: ghcr.io/flokii88/pillar-budget-banking-sidecar:latest
+       container_name: pillar-budget-banking-sidecar
+       restart: unless-stopped
+       env_file:
+         # Désactivé par défaut (BANKING_ENABLED=false) si .env.banking est absent
+         - path: .env.banking
+           required: false
+       environment:
+         - HOST=0.0.0.0
+         - PORT=3001
+       volumes:
+         - ${ENABLE_BANKING_PRIVATE_KEY_HOST_PATH:-/dev/null}:/run/secrets/enable_banking_private.pem:ro
+       expose:
+         - "3001"
+       security_opt:
+         - no-new-privileges:true
+       read_only: true
+       tmpfs:
+         - /tmp
+   ```
+   *(Si vous n'utilisez pas la synchro bancaire, aucun fichier `.env.banking` n'est requis : `banking-sidecar` démarre en veille avec `BANKING_ENABLED=false`.)*
+
+2. **Démarrez les conteneurs** :
    ```bash
+   docker compose pull
    docker compose up -d
    ```
 
@@ -147,27 +173,32 @@ Un parcours guidé au premier lancement (relançable à tout moment) pour param�
 - **Sauvegarde & Restauration complète** : exportez et réimportez l'intégralité de votre base (JSON) ou vos transactions mensuelles (CSV), avec outils de dédoublonnage et de réinitialisation ciblée.
 - **Interface moderne & Bilingue** : disponible en **Français** et **Anglais**, avec thème **Clair / Sombre** et support **PWA** (installable sur mobile et desktop).
 
+### 🏦 6. Synchronisation bancaire Open Banking (Optionnelle)
+- **Synchronisation automatique en lecture seule** : connectez vos comptes via **Enable Banking** (AISP agréé), avec synchronisation automatique 2×/jour (`BANKING_SYNC_INTERVAL_HOURS=12`) et synchronisation manuelle par compte.
+- **Réconciliation CSV** : détection et rapprochement automatiques avec vos anciens imports CSV pour éviter tout doublon.
+- **Sécurité renforcée** : chiffrement AES-256-GCM au repos, HTTPS obligatoire, bannière d'alerte avant expiration du consentement DSP2 (14 jours avant), et outil de diagnostic `npm run doctor`.
+
 ---
 
 ## 🏦 Synchronisation bancaire (optionnelle)
 
-Budget Flow peut, en option, importer automatiquement vos opérations comptabilisées via l'API d'un prestataire agréé (Enable Banking). Cette fonction est **désactivée par défaut**.
+Pillar Budget peut, en option, importer automatiquement vos opérations comptabilisées via l'API d'un prestataire agréé (Enable Banking). Cette fonction est **désactivée par défaut**.
 
-- Budget Flow n'est **ni un établissement financier ni un prestataire de services de paiement**, et n'est **pas affilié** à Enable Banking ni à votre banque.
-- Les accès aux comptes sont assurés par Enable Banking, prestataire agréé AISP. Budget Flow ne voit **jamais** vos identifiants bancaires et fonctionne en **lecture seule**.
+- Pillar Budget n'est **ni un établissement financier ni un prestataire de services de paiement**, et n'est **pas affilié** à Enable Banking ni à votre banque.
+- Les accès aux comptes sont assurés par Enable Banking, prestataire agréé AISP. Pillar Budget ne voit **jamais** vos identifiants bancaires et fonctionne en **lecture seule**.
 - L'application est **auto-hébergée** : vos données restent sur votre serveur. Le projet n'héberge aucun service, n'a pas accès à vos données et n'intègre aucune télémétrie.
 - Vous créez et gardez **vos propres clés** chez le prestataire. Ne les partagez jamais et ne les commitez jamais.
 - Vous êtes responsable de la sécurité de votre instance (HTTPS obligatoire, mises à jour, sauvegardes, accès).
 - Le logiciel est fourni « tel quel », sans garantie, conformément à la licence MIT.
 - Vous utilisez les services d'Enable Banking selon **leurs** conditions générales.
 
-Guide d'installation : [`docs/banking/INSTALL.md`](docs/banking/INSTALL.md) · Signalement d'une faille de sécurité : [`SECURITY.md`](SECURITY.md).
+Guide de mise en place Enable Banking : [`docs/banking/ENABLE_BANKING.md`](docs/banking/ENABLE_BANKING.md) · Changelog : [`CHANGELOG.md`](CHANGELOG.md) · Politique de sécurité : [`SECURITY.md`](SECURITY.md).
 
 ---
 
 ## ☕ Soutenir le projet
 
-Si **Budget Flow** vous aide au quotidien à reprendre le contrôle sur vos finances et à remplacer vos vieux fichiers Excel, vous pouvez soutenir mon travail et m'offrir un café :
+Si **Pillar Budget** vous aide au quotidien à reprendre le contrôle sur vos finances et à remplacer vos vieux fichiers Excel, vous pouvez soutenir mon travail et m'offrir un café :
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-flokii88-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/flokii88)
 

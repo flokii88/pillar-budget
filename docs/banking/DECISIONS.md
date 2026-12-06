@@ -1,6 +1,6 @@
 # Journal des décisions — Synchronisation Open Banking
 
-Ce document recense les décisions d'architecture, de sécurité et de produit actées pour l'intégration Open Banking dans **Budget Flow**. Il fait foi entre les phases de développement.
+Ce document recense les décisions d'architecture, de sécurité et de produit actées pour l'intégration Open Banking dans **Pillar Budget**. Il fait foi entre les phases de développement.
 
 ---
 
@@ -8,7 +8,7 @@ Ce document recense les décisions d'architecture, de sécurité et de produit a
 
 ### D1 — Accès via agrégateur agréé AISP (redirection SCA)
 - **Statut** : Actée (29/11/2026)
-- **Décision** : L'utilisateur se connecte à sa banque uniquement via redirection SCA opérée par un agrégateur agréé AISP. Budget Flow ne voit et ne stocke jamais d'identifiants bancaires. L'accès est strictement en **lecture seule** (AIS, aucune initiation de paiement / PIS).
+- **Décision** : L'utilisateur se connecte à sa banque uniquement via redirection SCA opérée par un agrégateur agréé AISP. Pillar Budget ne voit et ne stocke jamais d'identifiants bancaires. L'accès est strictement en **lecture seule** (AIS, aucune initiation de paiement / PIS).
 - **Provider initial** : **Enable Banking** (agréé FIN-FSA, passeporté EEE, compatible usage personnel auto-hébergé en mode production restreint), isolé derrière une interface `BankProvider` afin de permettre d'autres providers (ex. Powens) ultérieurement.
 
 ### D2 — Comptes bancaires partagés par le foyer

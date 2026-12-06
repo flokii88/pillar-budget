@@ -1,22 +1,22 @@
 # Beta stack for feature/open-banking (uses :beta tags — never impacts :latest)
 # Usage on your server:
 #   cp banking-sidecar/.env.example .env.banking
-#   # Fill .env.banking (never commit it) and set GHCR_REPO (e.g. your-user/budget-familial)
+#   # Fill .env.banking (never commit it) and set GHCR_REPO (e.g. your-user/pillar-budget)
 #   docker compose -f docker-compose.banking.yml pull
 #   docker compose -f docker-compose.banking.yml up -d
 
 services:
-  budget-flow:
+  pillar-budget:
     image: ghcr.io/${GHCR_REPO:?Set GHCR_REPO=owner/repo}:beta
     build:
       context: .
       dockerfile: Dockerfile
       args:
         - VITE_POCKETBASE_URL=${VITE_POCKETBASE_URL:-http://127.0.0.1:8090}
-    container_name: budget-flow-beta
+    container_name: pillar-budget-beta
     restart: unless-stopped
     ports:
-      - "${BUDGET_FLOW_PORT:-3002}:80"
+      - "${PILLAR_BUDGET_PORT:-3002}:80"
     depends_on:
       banking-sidecar:
         condition: service_healthy
@@ -26,13 +26,12 @@ services:
     build:
       context: ./banking-sidecar
       dockerfile: Dockerfile
-    container_name: budget-flow-banking-sidecar-beta
+    container_name: pillar-budget-banking-sidecar-beta
     restart: unless-stopped
     env_file:
       - path: .env.banking
         required: false
     environment:
-      - BANKING_ENABLED=${BANKING_ENABLED:-false}
       - HOST=0.0.0.0
       - PORT=3001
     volumes:

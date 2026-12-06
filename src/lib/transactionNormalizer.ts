@@ -4,9 +4,9 @@ import { autoCategorize, dateToMois, resolveTypeForCategory } from './utils'
 export interface NormalizedDate {
   /** ISO date-only string YYYY-MM-DD (empty string if input cannot be parsed) */
   booking_date: string
-  /** Legacy Budget Flow format DD/MM/YYYY */
+  /** Legacy Pillar Budget format DD/MM/YYYY */
   date: string
-  /** Legacy Budget Flow month format MM/YYYY */
+  /** Legacy Pillar Budget month format MM/YYYY */
   mois: string
 }
 
@@ -165,7 +165,7 @@ export function normalizeSignedAmountToDebitCreditCents(
 }
 
 /**
- * Pure normalization of a raw transaction (CSV or Open Banking) into Budget Flow's
+ * Pure normalization of a raw transaction (CSV or Open Banking) into Pillar Budget's
  * Transaction shape, with integer-cent amounts and autoCategorize applied.
  * Returns null if both debit and credit are 0.
  */

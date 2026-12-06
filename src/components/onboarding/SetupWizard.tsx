@@ -454,7 +454,7 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-bold text-base sm:text-lg text-gray-900 dark:text-white">
-                  Budget Flow
+                  Pillar Budget
                 </span>
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-primary-100 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300 font-semibold border border-primary-200 dark:border-primary-800">
                   {t('wizard.badge')}

@@ -114,7 +114,7 @@ export default function SecurityManager({ activeTab = 'account' }: SecurityManag
   const handleDownloadKey = (email: string, key: string) => {
     const content = [
       '====================================================',
-      '  BUDGET FLOW — CLE DE SECOURS PERSONNELLE',
+      '  PILLAR BUDGET — CLE DE SECOURS PERSONNELLE',
       '====================================================',
       '',
       `Compte (Email) : ${email}`,
@@ -122,7 +122,7 @@ export default function SecurityManager({ activeTab = 'account' }: SecurityManag
       `Clé de secours : ${key}`,
       '',
       'Conservez ce fichier en lieu sûr (ex: gestionnaire de mots de passe).',
-      'Cette clé vous permet de réinitialiser votre mot de passe sur Budget Flow',
+      'Cette clé vous permet de réinitialiser votre mot de passe sur Pillar Budget',
       'sans avoir besoin de serveur e-mail (SMTP).',
       '====================================================',
     ].join('\n')
@@ -131,7 +131,7 @@ export default function SecurityManager({ activeTab = 'account' }: SecurityManag
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `budget-flow-recovery-key-${email.split('@')[0] || 'user'}.txt`
+    a.download = `pillar-budget-recovery-key-${email.split('@')[0] || 'user'}.txt`
     a.click()
     URL.revokeObjectURL(url)
   }

@@ -1,6 +1,6 @@
-# AGENTS.md — Règles du dépôt Budget Flow
+# AGENTS.md — Règles du dépôt Pillar Budget
 
-Ce fichier définit les règles non négociables pour toute session de développement (humaine ou assistée par IA) sur le dépôt **Budget Flow**, en particulier pour la fonctionnalité **Open Banking**.
+Ce fichier définit les règles non négociables pour toute session de développement (humaine ou assistée par IA) sur le dépôt **Pillar Budget**, en particulier pour la fonctionnalité **Open Banking**.
 
 ## 1. Contexte technique
 
@@ -13,7 +13,7 @@ Ce fichier définit les règles non négociables pour toute session de développ
 
 Voir le détail et la traçabilité dans `docs/banking/DECISIONS.md` :
 
-1. **D1 — Agrégateur agréé AISP uniquement** : redirection SCA chez la banque via un agrégateur agréé. Budget Flow ne voit et ne stocke **jamais** d'identifiants bancaires. Accès **lecture seule** (aucun virement / PIS).
+1. **D1 — Agrégateur agréé AISP uniquement** : redirection SCA chez la banque via un agrégateur agréé. Pillar Budget ne voit et ne stocke **jamais** d'identifiants bancaires. Accès **lecture seule** (aucun virement / PIS).
 2. **D2 — Comptes partagés par le foyer** : comptes bancaires et transactions visibles par tout le foyer. `bank_connections.owner` identifie uniquement le titulaire du consentement. Les tokens ne sont jamais exposés via l'API.
 3. **D3 — Opérations `booked` uniquement** : les opérations en attente (`pending`) sont exclues du MVP.
 4. **D4 — Option A (self-hosted, clés du foyer)** : chaque foyer enregistre sa propre application chez l'agrégateur (Enable Banking) derrière une interface `BankProvider`. Aucune clé partagée, aucune télémétrie, aucun service hébergé par le projet.

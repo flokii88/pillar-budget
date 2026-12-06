@@ -5,7 +5,7 @@ interface LogoIconProps {
 }
 
 /**
- * Brand icon for Budget Flow: Lucide Wallet above a simple wavy line.
+ * Brand icon for Pillar Budget: Lucide Wallet above a simple wavy line.
  */
 export default function LogoIcon({ className }: LogoIconProps) {
   return (

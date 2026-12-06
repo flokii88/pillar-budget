@@ -2,7 +2,7 @@
 
 > Modèle indicatif à adapter par l'administrateur de l'instance (ne remplace pas un avis juridique).
 
-Cette instance de **Budget Flow** est utilisée à titre privé par les membres d'un foyer pour suivre leur budget.
+Cette instance de **Pillar Budget** est utilisée à titre privé par les membres d'un foyer pour suivre leur budget.
 
 - **Données traitées** : opérations bancaires des comptes que vous connectez volontairement (date, montant, libellé), soldes et noms des comptes.
 - **Finalité** : suivi du budget familial. Aucune autre utilisation.

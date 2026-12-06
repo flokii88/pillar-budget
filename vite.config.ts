@@ -10,9 +10,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
       manifest: {
-        name: 'Budget Flow',
-        short_name: 'Budget Flow',
-        description: 'Budget Flow — Application de gestion de budget',
+        name: 'Pillar Budget',
+        short_name: 'Pillar Budget',
+        description: 'Pillar Budget — Application de gestion de budget',
         theme_color: '#6366f1',
         background_color: '#0f172a',
         display: 'standalone',

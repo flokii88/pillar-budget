@@ -5,6 +5,19 @@ All notable changes to **Pillar Budget** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-09
+
+### Added
+- Dedicated pure integer-cent monetary module (`src/lib/money.ts`) with exact arithmetic, half-up decimal parsing, and largest-remainder pro-rata allocation.
+- Five new frontend unit test suites (`money`, `computeDashboard`, `fixedExpensesMatching`, `utils`, `transactionTableLogic`), bringing frontend test coverage from 16 to 54 tests.
+- ESLint guardrail banning `parseFloat` and `Number.parseFloat` across `src/`.
+- Client-side pagination (`50 / 100 / All`) in `TransactionTable` and month-scoped PocketBase queries (`fetchTransactionsByMonth`, `fetchAvailableMonthsPB`, `useMonthTransactions`).
+
+### Changed
+- Migrated all frontend financial calculations (`computeDashboard`, `computeFixedExpensesStatus`, `parseCSVAmount`, `Dashboard` balance, and all 7 UI forms/editors) from floating-point `parseFloat` to exact integer cents.
+- Split the 1,000-line `TransactionTable.tsx` into a 225-line orchestrator, pure logic module (`transactionTableLogic.ts`), and 8 modular subcomponents under `src/components/transactions/table/`.
+- Clarified the monthly net cashflow KPI card label on the dashboard (`Flux net du mois` / `Monthly net cashflow` with `Après dépenses & épargne` / `After expenses & savings`).
+
 ## [2.0.0] - 2026-12-06
 
 ### Added

@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import Input from '@/components/ui/Input'
 import Select from '@/components/ui/Select'
 import { formatCurrency, generateId, getCurrencySymbol } from '@/lib/utils'
+import { centsToEuros, parseDecimalToCents } from '@/lib/money'
 import { Save, RefreshCw, Plus, Trash2, PiggyBank, Pencil, Check, X, Coins } from 'lucide-react'
 import { PocketBaseGuard } from '@/components/ui/PocketBaseRequiredState'
 import { DEFAULT_BUDGET_RULES, DEFAULT_CURRENCY, DEFAULT_SAVINGS_RULES, SUPPORTED_CURRENCIES } from '@/lib/constants'
@@ -64,7 +65,7 @@ export default function BudgetRulesEditor() {
   const restantPourPourcentage = Math.max(0, pocheEpargneGlobale - totalFixe)
 
   const computePctAmount = (pctValue: number | string, base = restantPourPourcentage) => {
-    const num = typeof pctValue === 'number' ? pctValue : parseFloat(pctValue) || 0
+    const num = typeof pctValue === 'number' ? pctValue : centsToEuros(parseDecimalToCents(pctValue))
     return base * (Math.max(0, num) / 100)
   }
 
@@ -75,7 +76,7 @@ export default function BudgetRulesEditor() {
           (savingsItems
             .filter(i => i.id !== editingLineId && i.mode === 'fixe')
             .reduce((sum, i) => sum + (Number(i.valeur) || 0), 0) +
-            (editLineMode === 'fixe' ? parseFloat(editLineValeur) || 0 : 0))
+            (editLineMode === 'fixe' ? centsToEuros(parseDecimalToCents(editLineValeur)) : 0))
       )
     : restantPourPourcentage
 
@@ -131,7 +132,7 @@ export default function BudgetRulesEditor() {
       id: generateId(),
       libelle: newLineLibelle.trim(),
       mode: newLineMode,
-      valeur: parseFloat(newLineValeur) || 0,
+      valeur: centsToEuros(parseDecimalToCents(newLineValeur)),
       couleur: newLineCouleur,
     }
     setForm(prev => ({
@@ -160,7 +161,7 @@ export default function BudgetRulesEditor() {
               ...item,
               libelle: editLineLibelle.trim(),
               mode: editLineMode,
-              valeur: parseFloat(editLineValeur) || 0,
+              valeur: centsToEuros(parseDecimalToCents(editLineValeur)),
               couleur: editLineCouleur,
             }
           : item
@@ -213,7 +214,7 @@ export default function BudgetRulesEditor() {
           step="1"
           min="0"
           value={form.revenus_theoriques}
-          onChange={e => setForm(p => ({ ...p, revenus_theoriques: parseFloat(e.target.value) || 0 }))}
+          onChange={e => setForm(p => ({ ...p, revenus_theoriques: centsToEuros(Math.max(0, parseDecimalToCents(e.target.value))) }))}
         />
       </div>
 

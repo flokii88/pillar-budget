@@ -5,6 +5,15 @@ import { fr, enUS } from 'date-fns/locale'
 import { getActiveLanguage } from '@/i18n/locale'
 import { BudgetCategory, BudgetRules, CategorizationRule, CurrencyCode, MonthlyDashboard, SavingsAllocation, SavingsAllocatedItem, Transaction } from './types'
 import { DEFAULT_BUDGET_RULES, DEFAULT_CURRENCY, RECONCILIATION_TYPE, SUPPORTED_CURRENCIES } from './constants'
+import {
+  allocateProRataCents,
+  centsToEuros,
+  eurosToCents,
+  multiplyRateCents,
+  parseDecimalToCents,
+  subCents,
+  sumCents,
+} from './money'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -183,104 +192,131 @@ export function computeDashboard(
   // RÈGLE MÉTIER: Exclure les transactions ayant l'action "ignorer dans le tableau de bord" (ignore_dashboard === true)
   const monthTx = transactions.filter(t => t.mois === mois && !t.ignore_dashboard)
 
-  const total_revenus_reels = monthTx
-    .filter(t => t.type === 'Revenu')
-    .reduce((sum, t) => sum + t.credit, 0)
+  const totalRevenusReelsCents = sumCents(
+    monthTx.filter(t => t.type === 'Revenu').map(t => eurosToCents(t.credit))
+  )
 
-  const total_depenses = monthTx
-    .filter(t => t.type !== 'Revenu' && t.type !== RECONCILIATION_TYPE)
-    .reduce((sum, t) => sum + t.debit, 0)
+  const totalDepensesCents = sumCents(
+    monthTx
+      .filter(t => t.type !== 'Revenu' && t.type !== RECONCILIATION_TYPE)
+      .map(t => eurosToCents(t.debit))
+  )
 
-  const solde_theorique = total_revenus_reels - total_depenses
+  const soldeTheoriqueCents = subCents(totalRevenusReelsCents, totalDepensesCents)
 
-  const rev = rules.revenus_theoriques
-  const budget_essentielle = rev * rules.taux_essentielle
-  const budget_loisirs = rev * rules.taux_loisirs
-  const budget_epargne = rev * rules.taux_epargne
+  const revCents = eurosToCents(rules.revenus_theoriques)
+  const budgetEssentielleCents = multiplyRateCents(revCents, rules.taux_essentielle)
+  const budgetLoisirsCents = multiplyRateCents(revCents, rules.taux_loisirs)
+  const budgetEpargneCents = multiplyRateCents(revCents, rules.taux_epargne)
 
-  const reel_essentielle = monthTx
-    .filter(t => t.type === 'Essentielle')
-    .reduce((sum, t) => sum + t.debit, 0)
+  const reelEssentielleCents = sumCents(
+    monthTx.filter(t => t.type === 'Essentielle').map(t => eurosToCents(t.debit))
+  )
 
-  const reel_loisirs = monthTx
-    .filter(t => t.type === 'Loisirs')
-    .reduce((sum, t) => sum + t.debit, 0)
+  const reelLoisirsCents = sumCents(
+    monthTx.filter(t => t.type === 'Loisirs').map(t => eurosToCents(t.debit))
+  )
 
-  const reel_epargne = monthTx
-    .filter(t => t.type === 'Epargne')
-    .reduce((sum, t) => sum + t.debit, 0)
+  const reelEpargneCents = sumCents(
+    monthTx.filter(t => t.type === 'Epargne').map(t => eurosToCents(t.debit))
+  )
 
-  // Unified Savings allocation
-  const montant_total = reel_epargne
+  // Unified Savings allocation (in exact integer cents)
+  const montantTotalCents = reelEpargneCents
   const savingsRules = rules.ventilation_epargne || []
 
   // 1. Total fixe
-  const total_fixe = savingsRules
-    .filter(r => r.mode === 'fixe')
-    .reduce((sum, r) => sum + (r.valeur || 0), 0)
+  const fixedIndices: number[] = []
+  const fixedRuleCents: number[] = []
+  const pctIndices: number[] = []
+  const pctWeights: number[] = []
+
+  savingsRules.forEach((rule, idx) => {
+    if (rule.mode === 'fixe') {
+      fixedIndices.push(idx)
+      fixedRuleCents.push(eurosToCents(rule.valeur || 0))
+    } else {
+      pctIndices.push(idx)
+      pctWeights.push(rule.valeur || 0)
+    }
+  })
+
+  const totalFixeCents = sumCents(fixedRuleCents)
 
   // 2. Montant restant pour les pourcentages
-  const restant_pourcentage = Math.max(0, montant_total - total_fixe)
+  const restantPourcentageCents = Math.max(0, subCents(montantTotalCents, totalFixeCents))
+
+  // Compute exact cent allocation per rule index
+  const allocatedCentsByIndex = new Map<number, number>()
+  if (montantTotalCents >= totalFixeCents) {
+    fixedIndices.forEach((ruleIdx, i) => {
+      allocatedCentsByIndex.set(ruleIdx, fixedRuleCents[i] ?? 0)
+    })
+  } else {
+    const proRataFixed = allocateProRataCents(montantTotalCents, fixedRuleCents)
+    fixedIndices.forEach((ruleIdx, i) => {
+      allocatedCentsByIndex.set(ruleIdx, proRataFixed[i] ?? 0)
+    })
+  }
+
+  const pctWeightSum = pctWeights.reduce((acc, w) => acc + (Number.isFinite(w) && w > 0 ? w : 0), 0)
+  if (restantPourcentageCents > 0 && pctWeightSum > 0) {
+    const totalPctAllocatedCents = Math.min(
+      restantPourcentageCents,
+      multiplyRateCents(restantPourcentageCents, pctWeightSum / 100)
+    )
+    const pctShares = allocateProRataCents(totalPctAllocatedCents, pctWeights)
+    pctIndices.forEach((ruleIdx, i) => {
+      allocatedCentsByIndex.set(ruleIdx, pctShares[i] ?? 0)
+    })
+  } else {
+    pctIndices.forEach(ruleIdx => {
+      allocatedCentsByIndex.set(ruleIdx, 0)
+    })
+  }
 
   const defaultColors = ['#a78bfa', '#fb7185', '#6366f1', '#0ea5e9', '#f59e0b', '#10b981', '#ec4899', '#14b8a6']
 
-  const allocatedItems: SavingsAllocatedItem[] = savingsRules.map((rule, idx) => {
-    let montantCalcule = 0
-    if (rule.mode === 'fixe') {
-      montantCalcule = montant_total >= total_fixe
-        ? rule.valeur
-        : total_fixe > 0
-          ? (rule.valeur / total_fixe) * montant_total
-          : 0
-    } else {
-      montantCalcule = restant_pourcentage * ((rule.valeur || 0) / 100)
-    }
-
-    return {
-      id: rule.id,
-      libelle: rule.libelle,
-      mode: rule.mode,
-      valeur: rule.valeur,
-      montantCalcule,
-      couleur: rule.couleur || defaultColors[idx % defaultColors.length],
-    }
-  })
+  const allocatedItems: SavingsAllocatedItem[] = savingsRules.map((rule, idx) => ({
+    id: rule.id,
+    libelle: rule.libelle,
+    mode: rule.mode,
+    valeur: rule.valeur,
+    montantCalcule: centsToEuros(allocatedCentsByIndex.get(idx) ?? 0),
+    couleur: rule.couleur || defaultColors[idx % defaultColors.length],
+  }))
 
   const savings: SavingsAllocation = {
     id: `${mois}-savings`,
     mois,
-    montant_total,
-    total_fixe,
-    restant_pourcentage,
+    montant_total: centsToEuros(montantTotalCents),
+    total_fixe: centsToEuros(totalFixeCents),
+    restant_pourcentage: centsToEuros(restantPourcentageCents),
     items: allocatedItems,
   }
 
   return {
     mois,
-    total_revenus_reels,
-    total_revenus_theoriques: rules.revenus_theoriques,
-    total_depenses,
-    solde_theorique,
-    budget_essentielle,
-    reel_essentielle,
-    ecart_essentielle: budget_essentielle - reel_essentielle,
-    budget_loisirs,
-    reel_loisirs,
-    ecart_loisirs: budget_loisirs - reel_loisirs,
-    budget_epargne,
-    reel_epargne,
-    ecart_epargne: budget_epargne - reel_epargne,
+    total_revenus_reels: centsToEuros(totalRevenusReelsCents),
+    total_revenus_theoriques: centsToEuros(revCents),
+    total_depenses: centsToEuros(totalDepensesCents),
+    solde_theorique: centsToEuros(soldeTheoriqueCents),
+    budget_essentielle: centsToEuros(budgetEssentielleCents),
+    reel_essentielle: centsToEuros(reelEssentielleCents),
+    ecart_essentielle: centsToEuros(subCents(budgetEssentielleCents, reelEssentielleCents)),
+    budget_loisirs: centsToEuros(budgetLoisirsCents),
+    reel_loisirs: centsToEuros(reelLoisirsCents),
+    ecart_loisirs: centsToEuros(subCents(budgetLoisirsCents, reelLoisirsCents)),
+    budget_epargne: centsToEuros(budgetEpargneCents),
+    reel_epargne: centsToEuros(reelEpargneCents),
+    ecart_epargne: centsToEuros(subCents(budgetEpargneCents, reelEpargneCents)),
     savings,
   }
 }
 
 export function parseCSVAmount(value: string): number {
   if (!value || value.trim() === '') return 0
-  const cleaned = value
-    .replace(/\s/g, '')
-    .replace(',', '.')
-    .replace(/[^0-9.\-]/g, '')
-  return Math.abs(parseFloat(cleaned) || 0)
+  return centsToEuros(Math.abs(parseDecimalToCents(value)))
 }
 
 export function generateId(): string {

@@ -9,6 +9,7 @@ import {
   resolveTypeForCategory,
 } from '@/lib/utils'
 import { normalizeRawTransaction } from '@/lib/transactionNormalizer'
+import { centsToEuros, eurosToCents, parseDecimalToCents, subCents } from '@/lib/money'
 import {
   addCategorizationRulePB,
   updateTransactionPB,
@@ -386,14 +387,15 @@ export default function CSVImporter({ onImport }: CSVImporterProps) {
     return existingBalance + netImportImpact
   }, [existingBalance, netImportImpact])
 
-  const cleanedBankInput = bankBalanceInput.replace(/\s/g, '').replace(',', '.')
-  const parsedBankBalance = parseFloat(cleanedBankInput)
-  const hasEnteredBalance = !isNaN(parsedBankBalance) && bankBalanceInput.trim() !== ''
-
-  const discrepancy = hasEnteredBalance
-    ? Math.round((parsedBankBalance - theoreticalTotal) * 100) / 100
+  const hasEnteredBalance = bankBalanceInput.trim() !== '' && /\d/.test(bankBalanceInput)
+  const parsedBankBalanceCents = hasEnteredBalance ? parseDecimalToCents(bankBalanceInput) : 0
+  const parsedBankBalance = centsToEuros(parsedBankBalanceCents)
+  const theoreticalTotalCents = eurosToCents(theoreticalTotal)
+  const discrepancyCents = hasEnteredBalance
+    ? subCents(parsedBankBalanceCents, theoreticalTotalCents)
     : 0
-  const isSynchronized = hasEnteredBalance && Math.abs(discrepancy) < 0.005
+  const discrepancy = centsToEuros(discrepancyCents)
+  const isSynchronized = hasEnteredBalance && discrepancyCents === 0
 
   // ─── Exécution Finale de l'Importation ────────────────────────────────────
 

@@ -1,6 +1,7 @@
 import { useState, FormEvent, useEffect } from 'react'
 import { Transaction, TransactionType } from '@/lib/types'
 import { dateToMois, getCurrencySymbol, resolveTypeForCategory } from '@/lib/utils'
+import { centsToEuros, parseDecimalToCents } from '@/lib/money'
 import { useCategories, useBudgetTypes } from '@/lib/queries'
 import Input from '@/components/ui/Input'
 import Select from '@/components/ui/Select'
@@ -75,8 +76,10 @@ export default function TransactionForm({ open, onClose, onSave, initial }: Tran
       return
     }
 
-    const creditNum = parseFloat(credit || '0') || 0
-    const debitNum = parseFloat(debit || '0') || 0
+    const creditCents = Math.max(0, parseDecimalToCents(credit || '0'))
+    const debitCents = Math.max(0, parseDecimalToCents(debit || '0'))
+    const creditNum = centsToEuros(creditCents)
+    const debitNum = centsToEuros(debitCents)
 
     onSave({
       date,

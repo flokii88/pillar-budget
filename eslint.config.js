@@ -37,15 +37,34 @@ export default tseslint.config(
       'preserve-caught-error': 'warn',
       'no-useless-assignment': 'warn',
       'no-useless-escape': 'warn',
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'parseFloat',
+          message: 'Use parseDecimalToCents / eurosToCents from @/lib/money instead of parseFloat for monetary values.',
+        },
+      ],
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Number',
+          property: 'parseFloat',
+          message: 'Use parseDecimalToCents / eurosToCents from @/lib/money instead of Number.parseFloat.',
+        },
+      ],
     },
   },
   {
-    // Strict rules for new Open Banking & pure transaction normalization modules
+    // Strict rules for new Open Banking, money & pure transaction modules
     files: [
+      'src/lib/money.ts',
       'src/lib/transactionNormalizer.ts',
       'src/lib/__tests__/**/*.ts',
       'src/lib/banking/**/*.ts',
       'src/components/banking/**/*.{ts,tsx}',
+      'src/components/transactions/transactionTableLogic.ts',
+      'src/components/transactions/__tests__/**/*.ts',
+      'src/components/transactions/table/**/*.{ts,tsx}',
     ],
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',

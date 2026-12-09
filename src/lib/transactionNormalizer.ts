@@ -1,5 +1,8 @@
 import type { BudgetCategory, CategorizationRule, Transaction } from './types'
 import { autoCategorize, dateToMois, resolveTypeForCategory } from './utils'
+import { parseDecimalToCents, centsToEuros } from './money'
+
+export { parseDecimalToCents, centsToEuros }
 
 export interface NormalizedDate {
   /** ISO date-only string YYYY-MM-DD (empty string if input cannot be parsed) */
@@ -38,75 +41,6 @@ export interface NormalizedTransaction
   booking_date: string
   debitCents: number
   creditCents: number
-}
-
-/**
- * Parses a decimal string into exact integer cents without using parseFloat.
- * Supports French ("1 234,56 €", "-12,50"), English ("1,234.56", "-12.50"),
- * and API decimal strings ("1.23"). Rounds half-up beyond 2 decimal places.
- */
-export function parseDecimalToCents(raw: string): number {
-  if (!raw) return 0
-  const trimmed = raw.trim()
-  if (!trimmed) return 0
-
-  const stripped = trimmed.replace(/[^0-9.,+-]/g, '')
-  if (!stripped) return 0
-
-  let sign = 1
-  let body = stripped
-  if (body.startsWith('-')) {
-    sign = -1
-    body = body.slice(1)
-  } else if (body.startsWith('+')) {
-    body = body.slice(1)
-  }
-  body = body.replace(/[+-]/g, '')
-  if (!body) return 0
-
-  const lastDot = body.lastIndexOf('.')
-  const lastComma = body.lastIndexOf(',')
-
-  let decimalSeparatorIndex = -1
-  if (lastDot !== -1 && lastComma !== -1) {
-    decimalSeparatorIndex = Math.max(lastDot, lastComma)
-  } else if (lastComma !== -1) {
-    decimalSeparatorIndex = lastComma
-  } else if (lastDot !== -1) {
-    decimalSeparatorIndex = lastDot
-  }
-
-  let integerPartStr: string
-  let fractionalPartStr: string
-
-  if (decimalSeparatorIndex === -1) {
-    integerPartStr = body.replace(/[.,]/g, '')
-    fractionalPartStr = ''
-  } else {
-    integerPartStr = body.slice(0, decimalSeparatorIndex).replace(/[.,]/g, '')
-    fractionalPartStr = body.slice(decimalSeparatorIndex + 1).replace(/[.,]/g, '')
-  }
-
-  const integerPart = integerPartStr ? Number.parseInt(integerPartStr, 10) : 0
-  if (!Number.isSafeInteger(integerPart)) return 0
-
-  const firstTwo = fractionalPartStr.slice(0, 2).padEnd(2, '0')
-  let centsPart = Number.parseInt(firstTwo, 10)
-  const thirdDigitChar = fractionalPartStr.charAt(2)
-  if (thirdDigitChar >= '5' && thirdDigitChar <= '9') {
-    centsPart += 1
-  }
-
-  const totalCents = integerPart * 100 + centsPart
-  return totalCents === 0 ? 0 : sign * totalCents
-}
-
-/**
- * Converts integer cents into a euro decimal number for legacy Transaction fields.
- */
-export function centsToEuros(cents: number): number {
-  if (cents === 0) return 0
-  return cents / 100
 }
 
 /**

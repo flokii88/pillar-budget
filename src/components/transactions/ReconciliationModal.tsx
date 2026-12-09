@@ -13,6 +13,7 @@ import {
   getCurrencySymbol,
   dateToMois,
 } from '@/lib/utils'
+import { centsToEuros, eurosToCents, parseDecimalToCents, subCents, sumCents } from '@/lib/money'
 import { Scale, CheckCircle2 } from 'lucide-react'
 import { useTranslation } from '@/i18n'
 
@@ -42,22 +43,22 @@ export default function ReconciliationModal({
   const queryClient = useQueryClient()
   const { data: transactions = [] } = useTransactions()
 
-  // Solde actuel cumulé
-  const currentBalance = useMemo(() => {
-    const credits = transactions.reduce((acc, t) => acc + (t.credit || 0), 0)
-    const debits = transactions.reduce((acc, t) => acc + (t.debit || 0), 0)
-    return credits - debits
+  // Solde actuel cumulé (en centimes entiers)
+  const currentBalanceCents = useMemo(() => {
+    const creditsCents = sumCents(transactions.map(t => eurosToCents(t.credit)))
+    const debitsCents = sumCents(transactions.map(t => eurosToCents(t.debit)))
+    return subCents(creditsCents, debitsCents)
   }, [transactions])
+  const currentBalance = centsToEuros(currentBalanceCents)
 
-  const cleanedInput = bankBalanceInput.replace(/\s/g, '').replace(',', '.')
-  const parsedBankBalance = parseFloat(cleanedInput)
-  const hasEntered = !isNaN(parsedBankBalance) && bankBalanceInput.trim() !== ''
-
-  const discrepancy = hasEntered
-    ? Math.round((parsedBankBalance - currentBalance) * 100) / 100
+  const hasEntered = bankBalanceInput.trim() !== '' && /\d/.test(bankBalanceInput)
+  const parsedBankBalanceCents = hasEntered ? parseDecimalToCents(bankBalanceInput) : 0
+  const discrepancyCents = hasEntered
+    ? subCents(parsedBankBalanceCents, currentBalanceCents)
     : 0
-  const isSynchronized = hasEntered && Math.abs(discrepancy) < 0.005
-  const isPositive = discrepancy > 0
+  const discrepancy = centsToEuros(discrepancyCents)
+  const isSynchronized = hasEntered && discrepancyCents === 0
+  const isPositive = discrepancyCents > 0
 
   const handleConfirm = async () => {
     if (!hasEntered || isSynchronized) return

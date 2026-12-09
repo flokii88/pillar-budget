@@ -9,9 +9,9 @@ import {
   deleteTransactionPB,
   deduplicateTransactionsPB,
 } from '@/lib/sync'
-import { useTransactions, QUERY_KEYS } from '@/lib/queries'
+import { useMonthTransactions, useAvailableMonths, QUERY_KEYS } from '@/lib/queries'
 import { useQueryClient } from '@tanstack/react-query'
-import { getAvailableMonths, moisToLabel, countDuplicateTransactions } from '@/lib/utils'
+import { moisToLabel, countDuplicateTransactions } from '@/lib/utils'
 import TransactionTable from '@/components/transactions/TransactionTable'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { useTranslation } from '@/i18n'
@@ -20,7 +20,8 @@ export default function Transactions() {
   const { selectedMonth, setSelectedMonth } = useStore()
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const { data: transactions = [], isLoading: loading, error: queryError, refetch } = useTransactions()
+  const { data: monthTx = [], isLoading: loading, error: queryError, refetch } = useMonthTransactions(selectedMonth)
+  const { data: availableMonths = [selectedMonth] } = useAvailableMonths()
   const [actionError, setActionError] = useState<string | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [showAddRow, setShowAddRow] = useState(false)
@@ -33,14 +34,7 @@ export default function Transactions() {
     refetch()
   }
 
-  const duplicatesCount = useMemo(() => countDuplicateTransactions(transactions), [transactions])
-
-  const monthTx = useMemo(
-    () => transactions.filter(t => t.mois === selectedMonth),
-    [transactions, selectedMonth]
-  )
-
-  const availableMonths = useMemo(() => getAvailableMonths(transactions), [transactions])
+  const duplicatesCount = useMemo(() => countDuplicateTransactions(monthTx), [monthTx])
 
   const handleUpdate = async (id: string, updates: Partial<Transaction>) => {
     try {
@@ -52,7 +46,7 @@ export default function Transactions() {
   }
 
   const handleToggleIgnoreDashboard = async (id: string) => {
-    const tx = transactions.find(t => t.id === id)
+    const tx = monthTx.find(t => t.id === id)
     if (!tx) return
     await handleUpdate(id, { ignore_dashboard: !tx.ignore_dashboard })
   }
@@ -114,7 +108,7 @@ export default function Transactions() {
 
   const handleCleanDuplicates = async () => {
     try {
-      const cleaned = await deduplicateTransactionsPB(transactions)
+      const cleaned = await deduplicateTransactionsPB(monthTx)
       await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.transactions })
       setDedupNotice(t('tx.duplicatesCleaned', { count: cleaned }))
       setTimeout(() => setDedupNotice(null), 5000)

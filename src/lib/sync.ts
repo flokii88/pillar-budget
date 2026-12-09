@@ -1,6 +1,6 @@
 import pb, { COLLECTIONS } from './pocketbase'
 import { DEFAULT_BUDGET_TYPES, DEFAULT_CATEGORIES } from './constants'
-import { resolveTypeForCategory } from './utils'
+import { getCurrentMois, resolveTypeForCategory } from './utils'
 import { Transaction, FixedExpense, BudgetRules, BudgetCategory, BudgetType, CategorizationRule } from './types'
 
 export interface SyncStatus {
@@ -105,31 +105,91 @@ function isPocketBaseId(id: string): boolean {
   return typeof id === 'string' && id.length === 15
 }
 
+function mapTransactionRecord(t: Record<string, unknown>): Transaction {
+  return {
+    id: String(t.id ?? ''),
+    date: String(t.date ?? ''),
+    mois: String(t.mois ?? ''),
+    libelle_simplifie: String(t.libelle_simplifie ?? ''),
+    libelle_operation: String(t.libelle_operation ?? ''),
+    categorie: String(t.categorie ?? ''),
+    type: String(t.type ?? ''),
+    debit: Number(t.debit) || 0,
+    credit: Number(t.credit) || 0,
+    ignore_dashboard: Boolean(t.ignore_dashboard),
+    fixed_expense_id: String(t.fixed_expense_id ?? ''),
+    source: t.source === 'csv' || t.source === 'manual' || t.source === 'bank' ? t.source : undefined,
+    external_id: typeof t.external_id === 'string' && t.external_id ? t.external_id : undefined,
+    bank_account: typeof t.bank_account === 'string' && t.bank_account ? t.bank_account : undefined,
+    booking_date: typeof t.booking_date === 'string' && t.booking_date ? t.booking_date : undefined,
+    status: t.status === 'booked' || t.status === 'pending' ? t.status : undefined,
+    dedup_state:
+      t.dedup_state === 'none' || t.dedup_state === 'suggested' || t.dedup_state === 'merged'
+        ? t.dedup_state
+        : undefined,
+    created: typeof t.created === 'string' ? t.created : undefined,
+    updated: typeof t.updated === 'string' ? t.updated : undefined,
+  }
+}
+
 // Transactions
 export async function fetchTransactions(): Promise<Transaction[]> {
   updateStatus({ isSyncing: true })
   try {
     const records = await withTimeout(pb.collection(COLLECTIONS.TRANSACTIONS).getFullList({ sort: '-created' }))
-    const mapped: Transaction[] = records.map((t: any) => ({
-      id: t.id,
-      date: t.date,
-      mois: t.mois,
-      libelle_simplifie: t.libelle_simplifie || '',
-      libelle_operation: t.libelle_operation || '',
-      categorie: t.categorie || '',
-      type: t.type || '',
-      debit: Number(t.debit) || 0,
-      credit: Number(t.credit) || 0,
-      ignore_dashboard: !!t.ignore_dashboard,
-      fixed_expense_id: t.fixed_expense_id || '',
-      created: t.created,
-      updated: t.updated,
-    }))
+    const mapped: Transaction[] = records.map(rec => mapTransactionRecord(rec as Record<string, unknown>))
     updateStatus({ isSyncing: false, isOnline: true })
     return mapped
   } catch (err: any) {
     const msg = formatPocketBaseError(err)
     updateStatus({ isSyncing: false, isOnline: false, error: msg })
+    throw new Error(msg)
+  }
+}
+
+export async function fetchTransactionsByMonth(mois: string): Promise<Transaction[]> {
+  updateStatus({ isSyncing: true })
+  try {
+    const filter = pb.filter('mois = {:mois}', { mois })
+    const records = await withTimeout(
+      pb.collection(COLLECTIONS.TRANSACTIONS).getFullList({
+        filter,
+        sort: '-created',
+      })
+    )
+    const mapped: Transaction[] = records.map(rec => mapTransactionRecord(rec as Record<string, unknown>))
+    updateStatus({ isSyncing: false, isOnline: true })
+    return mapped
+  } catch (err: any) {
+    const msg = formatPocketBaseError(err)
+    updateStatus({ isSyncing: false, isOnline: false, error: msg })
+    throw new Error(msg)
+  }
+}
+
+export async function fetchAvailableMonthsPB(): Promise<string[]> {
+  try {
+    const records = await withTimeout(
+      pb.collection(COLLECTIONS.TRANSACTIONS).getFullList({
+        fields: 'mois',
+      })
+    )
+    const months = new Set<string>([getCurrentMois()])
+    for (const rec of records) {
+      const m = (rec as Record<string, unknown>).mois
+      if (typeof m === 'string' && m.includes('/')) {
+        months.add(m)
+      }
+    }
+    return Array.from(months).sort((a, b) => {
+      const [ma, ya] = a.split('/')
+      const [mb, yb] = b.split('/')
+      const da = new Date(Number.parseInt(ya || '0', 10), Number.parseInt(ma || '1', 10) - 1)
+      const db = new Date(Number.parseInt(yb || '0', 10), Number.parseInt(mb || '1', 10) - 1)
+      return db.getTime() - da.getTime()
+    })
+  } catch (err: any) {
+    const msg = formatPocketBaseError(err)
     throw new Error(msg)
   }
 }

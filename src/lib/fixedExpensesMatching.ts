@@ -1,5 +1,6 @@
 import { FixedExpense, Transaction } from './types'
 import { RECONCILIATION_TYPE } from './constants'
+import { centsToEuros, eurosToCents, sumCents } from './money'
 
 export type FixedMatchType = 'auto' | 'manual' | 'none'
 
@@ -23,7 +24,7 @@ export interface FixedExpensesMonthlySummary {
 /**
  * Calcule le statut (passée / en attente) de chaque dépense fixe active sur un mois donné.
  * 1. Rapprochement manuel prioritaire (via `transaction.fixed_expense_id` stocké dans PocketBase).
- * 2. Rapprochement automatique : montant exact (ou dans `toleranceEuro`) + mot-clé `pattern` présent dans le libellé.
+ * 2. Rapprochement automatique : montant exact en centimes (ou dans `toleranceEuro`) + mot-clé `pattern` présent dans le libellé.
  */
 export function computeFixedExpensesStatus(
   expenses: FixedExpense[],
@@ -36,7 +37,7 @@ export function computeFixedExpensesStatus(
     .sort((a, b) => (a.ordre || 0) - (b.ordre || 0))
 
   const monthDebits = transactions.filter(
-    t => t.mois === month && !t.ignore_dashboard && t.type !== RECONCILIATION_TYPE && Number(t.debit) > 0
+    t => t.mois === month && !t.ignore_dashboard && t.type !== RECONCILIATION_TYPE && eurosToCents(t.debit) > 0
   )
 
   const usedTxIds = new Set<string>()
@@ -53,17 +54,18 @@ export function computeFixedExpensesStatus(
     }
   }
 
-  // Passe 2 : rapprochement automatique (montant exact ou dans la tolérance + mot-clé dans le libellé)
-  const maxDiff = Math.max(0.009, (Number(toleranceEuro) || 0) + 0.001)
+  // Passe 2 : rapprochement automatique en centimes entiers exacts
+  const toleranceCents = Math.max(0, eurosToCents(toleranceEuro))
   for (const exp of activeExpenses) {
     if (matchedByExpenseId.has(exp.id)) continue
     const keyword = (exp.pattern || '').trim().toLowerCase()
     if (!keyword) continue
 
+    const expCents = eurosToCents(exp.montant)
     const candidates = monthDebits.filter(t => {
       if (usedTxIds.has(t.id)) return false
-      const diff = Math.abs(Number(t.debit) - Number(exp.montant))
-      if (diff > maxDiff) return false
+      const diffCents = Math.abs(eurosToCents(t.debit) - expCents)
+      if (diffCents > toleranceCents) return false
       const fullLabel = `${t.libelle_operation || ''} ${t.libelle_simplifie || ''}`.toLowerCase()
       return fullLabel.includes(keyword)
     })
@@ -72,12 +74,14 @@ export function computeFixedExpensesStatus(
       // Si plusieurs transactions correspondent dans la marge, prendre la plus proche en montant
       candidates.sort(
         (a, b) =>
-          Math.abs(Number(a.debit) - Number(exp.montant)) -
-          Math.abs(Number(b.debit) - Number(exp.montant))
+          Math.abs(eurosToCents(a.debit) - expCents) -
+          Math.abs(eurosToCents(b.debit) - expCents)
       )
       const autoTx = candidates[0]
-      usedTxIds.add(autoTx.id)
-      matchedByExpenseId.set(exp.id, { tx: autoTx, matchType: 'auto' })
+      if (autoTx) {
+        usedTxIds.add(autoTx.id)
+        matchedByExpenseId.set(exp.id, { tx: autoTx, matchType: 'auto' })
+      }
     }
   }
 
@@ -98,18 +102,18 @@ export function computeFixedExpensesStatus(
     }
   })
 
-  const totalExpected = activeExpenses.reduce((s, e) => s + (Number(e.montant) || 0), 0)
+  const totalExpectedCents = sumCents(activeExpenses.map(e => eurosToCents(e.montant)))
   const paidItems = items.filter(i => i.status === 'paid')
   const pendingItems = items.filter(i => i.status === 'pending')
-  const totalPaid = paidItems.reduce((s, i) => s + (Number(i.expense.montant) || 0), 0)
-  const totalPending = pendingItems.reduce((s, i) => s + (Number(i.expense.montant) || 0), 0)
+  const totalPaidCents = sumCents(paidItems.map(i => eurosToCents(i.expense.montant)))
+  const totalPendingCents = sumCents(pendingItems.map(i => eurosToCents(i.expense.montant)))
 
   return {
     month,
     items,
-    totalExpected,
-    totalPaid,
-    totalPending,
+    totalExpected: centsToEuros(totalExpectedCents),
+    totalPaid: centsToEuros(totalPaidCents),
+    totalPending: centsToEuros(totalPendingCents),
     paidCount: paidItems.length,
     pendingCount: pendingItems.length,
   }

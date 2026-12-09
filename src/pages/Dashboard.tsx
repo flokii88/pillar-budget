@@ -6,6 +6,7 @@ import { useTransactions, useBudgetRules, QUERY_KEYS } from '@/lib/queries'
 import { useQueryClient } from '@tanstack/react-query'
 import { DEFAULT_BUDGET_RULES } from '@/lib/constants'
 import { computeDashboard, moisToLabel, formatCurrency, getAvailableMonths } from '@/lib/utils'
+import { centsToEuros, eurosToCents, subCents, sumCents } from '@/lib/money'
 import KPICard from '@/components/dashboard/KPICard'
 import BudgetGauge from '@/components/dashboard/BudgetGauge'
 import SavingsModule from '@/components/dashboard/SavingsModule'
@@ -40,11 +41,11 @@ export default function Dashboard() {
     [months, transactions, budgetRules]
   )
 
-  // Solde bancaire cumulé (toutes transactions confondues)
+  // Solde bancaire cumulé (toutes transactions confondues, en centimes entiers)
   const totalGlobalBalance = useMemo(() => {
-    const credits = transactions.reduce((sum, t) => sum + (t.credit || 0), 0)
-    const debits = transactions.reduce((sum, t) => sum + (t.debit || 0), 0)
-    return credits - debits
+    const creditsCents = sumCents(transactions.map(tx => eurosToCents(tx.credit)))
+    const debitsCents = sumCents(transactions.map(tx => eurosToCents(tx.debit)))
+    return centsToEuros(subCents(creditsCents, debitsCents))
   }, [transactions])
 
   const soldeIsPositive = dashboard.solde_theorique >= 0
@@ -150,7 +151,7 @@ export default function Dashboard() {
         <KPICard
           title={t('dashboard.kpiMonthBalance')}
           amount={dashboard.solde_theorique}
-          subtitle={t('dashboard.kpiGlobalAccount', { amount: formatCurrency(totalGlobalBalance) })}
+          subtitle={t('dashboard.kpiMonthBalanceHint')}
           icon={<Wallet className="w-4 h-4" />}
           color={soldeIsPositive ? 'green' : 'red'}
         />

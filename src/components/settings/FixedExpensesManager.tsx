@@ -12,6 +12,7 @@ import { QUERY_KEYS, useBudgetRules } from '@/lib/queries'
 import { DEFAULT_BUDGET_RULES } from '@/lib/constants'
 import { useQueryClient } from '@tanstack/react-query'
 import { formatCurrency, generateId, getCurrencySymbol, resolveTypeForCategory } from '@/lib/utils'
+import { centsToEuros, parseDecimalToCents } from '@/lib/money'
 import { Plus, Pencil, Trash2, Check, X, Receipt, Search, SlidersHorizontal } from 'lucide-react'
 import { PocketBaseGuard } from '@/components/ui/PocketBaseRequiredState'
 import { useTranslation } from '@/i18n'
@@ -36,8 +37,7 @@ export default function FixedExpensesManager() {
   }, [budgetRules.fixed_match_tolerance])
 
   const saveToleranceToPB = async (rawVal: string) => {
-    const num = parseFloat(rawVal)
-    const clean = Number.isFinite(num) && num >= 0 ? num : 0
+    const clean = centsToEuros(Math.max(0, parseDecimalToCents(rawVal)))
     setToleranceInput(String(clean))
     if (clean === (budgetRules.fixed_match_tolerance ?? 0)) return
     setSavingTolerance(true)
@@ -143,7 +143,7 @@ export default function FixedExpensesManager() {
       ...exp,
       ...editForm,
       pattern: (editForm.pattern || '').trim(),
-      montant: parseFloat(String(editForm.montant || 0)) || 0,
+      montant: centsToEuros(Math.max(0, parseDecimalToCents(String(editForm.montant ?? 0)))),
     }
     try {
       const saved = await saveFixedExpensePB(updated)
@@ -192,7 +192,7 @@ export default function FixedExpensesManager() {
       pattern: newExp.pattern.trim(),
       categorie: newExp.categorie,
       type: newExp.type,
-      montant: parseFloat(newExp.montant) || 0,
+      montant: centsToEuros(Math.max(0, parseDecimalToCents(newExp.montant))),
       actif: true,
       ordre: expenses.length + 1,
     }
@@ -342,7 +342,7 @@ export default function FixedExpensesManager() {
           >
             {savingTolerance ? '...' : 'Appliquer'}
           </button>
-          {parseFloat(toleranceInput) > 0 && (
+          {parseDecimalToCents(toleranceInput) > 0 && (
             <button
               type="button"
               disabled={savingTolerance}
@@ -525,7 +525,7 @@ export default function FixedExpensesManager() {
                           min="0"
                           className="input text-xs py-1 px-2 text-right font-semibold"
                           value={editForm.montant !== undefined ? String(editForm.montant) : ''}
-                          onChange={e => setEditForm(p => ({ ...p, montant: parseFloat(e.target.value) || 0 }))}
+                          onChange={e => setEditForm(p => ({ ...p, montant: centsToEuros(Math.max(0, parseDecimalToCents(e.target.value))) }))}
                           onKeyDown={e => e.key === 'Enter' && saveEdit(exp.id)}
                         />
                       </td>

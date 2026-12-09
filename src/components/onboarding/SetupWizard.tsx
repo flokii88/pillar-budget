@@ -21,6 +21,7 @@ import {
   Coins,
 } from 'lucide-react'
 import { BudgetRules, CurrencyCode, SavingsRuleItem, BudgetCategory, FixedExpense, SavingsMode } from '@/lib/types'
+import { centsToEuros, parseDecimalToCents } from '@/lib/money'
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_CURRENCY,
@@ -210,7 +211,7 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
   // ─── Handlers Revenus ────────────────────────────────────────────────────────
   const handleAddDetailedIncome = () => {
     if (!newIncomeLibelle.trim() || !newIncomeMontant) return
-    const montant = parseFloat(newIncomeMontant) || 0
+    const montant = centsToEuros(Math.max(0, parseDecimalToCents(newIncomeMontant)))
     if (montant <= 0) return
     setDetailedIncomes(prev => [
       ...prev,
@@ -227,7 +228,7 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
   // ─── Handlers Epargne ────────────────────────────────────────────────────────
   const handleAddSavingsPocket = () => {
     if (!newPocketLibelle.trim() || !newPocketValeur) return
-    const val = parseFloat(newPocketValeur) || 0
+    const val = centsToEuros(Math.max(0, parseDecimalToCents(newPocketValeur)))
     if (val <= 0) return
     const newPocket: SavingsRuleItem = {
       id: generateId(),
@@ -347,7 +348,7 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
   // ─── Handlers Dépenses Fixes ─────────────────────────────────────────────────
   const handleAddFixedExpense = () => {
     if (!newFixedLibelle.trim() || !newFixedMontant) return
-    const montant = parseFloat(newFixedMontant) || 0
+    const montant = centsToEuros(Math.max(0, parseDecimalToCents(newFixedMontant)))
     if (montant <= 0) return
 
     const newExpense: FixedExpense = {
@@ -766,7 +767,7 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
                     min="0"
                     step="50"
                     value={simpleIncome || ''}
-                    onChange={e => setSimpleIncome(parseFloat(e.target.value) || 0)}
+                    onChange={e => setSimpleIncome(centsToEuros(Math.max(0, parseDecimalToCents(e.target.value))))}
                     placeholder={t('wizard.incomeSimplePlaceholder')}
                     className="w-full text-3xl font-black py-4 px-5 pr-12 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none"
                   />

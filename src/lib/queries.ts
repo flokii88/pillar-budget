@@ -2,6 +2,8 @@ import { QueryClient, useQuery } from '@tanstack/react-query'
 import pb from './pocketbase'
 import {
   fetchTransactions,
+  fetchTransactionsByMonth,
+  fetchAvailableMonthsPB,
   fetchCategories,
   fetchBudgetTypes,
   fetchCategorizationRules,
@@ -16,6 +18,8 @@ import { useStore } from '@/store/useStore'
 
 export const QUERY_KEYS = {
   transactions: ['transactions'] as const,
+  transactionsByMonth: (mois: string) => ['transactions', 'month', mois] as const,
+  availableMonths: ['transactions', 'months'] as const,
   fixedExpenses: ['fixedExpenses'] as const,
   categories: ['categories'] as const,
   budgetTypes: ['budgetTypes'] as const,
@@ -40,6 +44,22 @@ export function useTransactions() {
   return useQuery({
     queryKey: QUERY_KEYS.transactions,
     queryFn: fetchTransactions,
+    enabled: pb.authStore.isValid,
+  })
+}
+
+export function useMonthTransactions(mois: string) {
+  return useQuery({
+    queryKey: QUERY_KEYS.transactionsByMonth(mois),
+    queryFn: () => fetchTransactionsByMonth(mois),
+    enabled: pb.authStore.isValid && Boolean(mois),
+  })
+}
+
+export function useAvailableMonths() {
+  return useQuery({
+    queryKey: QUERY_KEYS.availableMonths,
+    queryFn: fetchAvailableMonthsPB,
     enabled: pb.authStore.isValid,
   })
 }

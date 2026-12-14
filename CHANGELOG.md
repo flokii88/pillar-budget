@@ -5,6 +5,16 @@ All notable changes to **Pillar Budget** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.2] - 2026-12-14
+
+### Changed
+- Removed the duplicate "Quick add" button from the Transactions filter bar (keeping the primary header CTA).
+- Removed redundant month selectors from the Transactions and Dashboard page headers in favor of the top bar selector.
+- Added a subtle `1px solid #b6b6b6` border to `.btn-secondary` buttons.
+- Widened the Category column in `TransactionTable` from `w-48` to `w-64`.
+- Increased the Settings page container max-width from `max-w-4xl` to `max-w-7xl` (`80rem`).
+- Sized Accounts & Security CTAs to `w-fit`, centered button labels, and right-aligned them within their containers.
+
 ## [2.0.1] - 2026-12-09
 
 ### Added

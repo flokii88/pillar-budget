@@ -49,6 +49,7 @@
 
   .btn-secondary {
     @apply inline-flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl font-medium text-sm transition-all duration-200;
+    border: 1px solid #b6b6b6;
   }
 
   .btn-danger {

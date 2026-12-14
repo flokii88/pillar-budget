@@ -1,11 +1,11 @@
 import { useState, useMemo } from 'react'
-import { Euro, TrendingUp, TrendingDown, Wallet, Calendar, Scale, Sparkles, ArrowRight } from 'lucide-react'
+import { Euro, TrendingUp, TrendingDown, Wallet, Scale, Sparkles, ArrowRight } from 'lucide-react'
 import { PocketBaseGuard } from '@/components/ui/PocketBaseRequiredState'
 import { useStore } from '@/store/useStore'
 import { useTransactions, useBudgetRules, QUERY_KEYS } from '@/lib/queries'
 import { useQueryClient } from '@tanstack/react-query'
 import { DEFAULT_BUDGET_RULES } from '@/lib/constants'
-import { computeDashboard, moisToLabel, formatCurrency, getAvailableMonths } from '@/lib/utils'
+import { computeDashboard, formatCurrency, getAvailableMonths } from '@/lib/utils'
 import { centsToEuros, eurosToCents, subCents, sumCents } from '@/lib/money'
 import KPICard from '@/components/dashboard/KPICard'
 import BudgetGauge from '@/components/dashboard/BudgetGauge'
@@ -16,7 +16,7 @@ import ReconciliationModal from '@/components/transactions/ReconciliationModal'
 import { useTranslation } from '@/i18n'
 
 export default function Dashboard() {
-  const { selectedMonth, setSelectedMonth } = useStore()
+  const { selectedMonth } = useStore()
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { data: transactions = [], isLoading, error, refetch } = useTransactions()
@@ -58,33 +58,15 @@ export default function Dashboard() {
       onRetry={loadTransactions}
     >
     <div className="space-y-6 animate-fade-in">
-      {/* Header avec sélecteur de mois unique et réconciliation */}
+      {/* Header avec réconciliation */}
       <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-3 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-              {t('dashboard.title')}
-            </h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              {t('dashboard.subtitle')}
-            </p>
-          </div>
-
-          {/* Sélecteur de mois unique & compact */}
-          <div className="relative">
-            <select
-              value={selectedMonth}
-              onChange={e => setSelectedMonth(e.target.value)}
-              className="input text-sm font-semibold py-1.5 pl-3 pr-8 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded-xl cursor-pointer shadow-sm appearance-none capitalize"
-            >
-              {months.map(m => (
-                <option key={m} value={m}>
-                  {moisToLabel(m)}
-                </option>
-              ))}
-            </select>
-            <Calendar className="w-4 h-4 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+            {t('dashboard.title')}
+          </h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+            {t('dashboard.subtitle')}
+          </p>
         </div>
 
         {/* Badge solde actuel + Bouton forcer la réconciliation */}

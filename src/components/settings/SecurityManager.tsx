@@ -308,13 +308,15 @@ export default function SecurityManager({ activeTab = 'account' }: SecurityManag
                     className="input text-xs py-2"
                   />
                 </div>
-                <button
-                  type="submit"
-                  disabled={updatingPwd}
-                  className="btn-primary w-full text-xs py-2 font-semibold"
-                >
-                  {updatingPwd ? t('security.updatingPwd') : t('security.updatePwdBtn')}
-                </button>
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={updatingPwd}
+                    className="btn-primary w-fit justify-center text-xs py-2 font-semibold"
+                  >
+                    {updatingPwd ? t('security.updatingPwd') : t('security.updatePwdBtn')}
+                  </button>
+                </div>
               </form>
             </div>
 
@@ -334,17 +336,19 @@ export default function SecurityManager({ activeTab = 'account' }: SecurityManag
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleGenerateKey}
-                disabled={generatingKey}
-                className="btn-primary w-full text-xs py-2 px-3.5 flex items-center justify-center gap-1.5"
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                <span>
-                  {generatingKey ? t('security.generatingKey') : t('security.generateNewKeyBtn')}
-                </span>
-              </button>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleGenerateKey}
+                  disabled={generatingKey}
+                  className="btn-primary w-fit text-xs py-2 px-3.5 flex items-center justify-center gap-1.5"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>
+                    {generatingKey ? t('security.generatingKey') : t('security.generateNewKeyBtn')}
+                  </span>
+                </button>
+              </div>
 
               {newRecoveryKey && (
                 <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-900 border border-emerald-200 dark:border-emerald-800/60 space-y-3 animate-fade-in">
@@ -471,14 +475,16 @@ export default function SecurityManager({ activeTab = 'account' }: SecurityManag
                 />
               </div>
             </div>
-            <button
-              type="submit"
-              disabled={addingMember}
-              className="btn-primary text-xs py-2 px-4 font-semibold flex items-center justify-center gap-1.5"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>{t('security.addMemberBtn')}</span>
-            </button>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={addingMember}
+                className="btn-primary w-fit text-xs py-2 px-4 font-semibold flex items-center justify-center gap-1.5"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>{t('security.addMemberBtn')}</span>
+              </button>
+            </div>
           </form>
 
           {memberTempCreds && (

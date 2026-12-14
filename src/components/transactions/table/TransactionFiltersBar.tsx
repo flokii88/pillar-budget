@@ -1,5 +1,4 @@
-import { Filter, Plus, Search, X } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { Filter, Search, X } from 'lucide-react'
 import type { BudgetCategory, BudgetType } from '@/lib/types'
 import { useTranslation, translateType } from '@/i18n'
 
@@ -9,12 +8,10 @@ interface TransactionFiltersBarProps {
   catFilter: string
   types: readonly BudgetType[]
   categories: readonly BudgetCategory[]
-  isAdding: boolean
   onSearchChange: (val: string) => void
   onTypeFilterChange: (val: string) => void
   onCatFilterChange: (val: string) => void
   onClearFilters: () => void
-  onToggleAdd: () => void
 }
 
 export default function TransactionFiltersBar({
@@ -23,12 +20,10 @@ export default function TransactionFiltersBar({
   catFilter,
   types,
   categories,
-  isAdding,
   onSearchChange,
   onTypeFilterChange,
   onCatFilterChange,
   onClearFilters,
-  onToggleAdd,
 }: TransactionFiltersBarProps) {
   const { t } = useTranslation()
 
@@ -88,22 +83,6 @@ export default function TransactionFiltersBar({
           <Filter className="w-3 h-3" /> {t('tx.clearFilters')}
         </button>
       )}
-
-      <button
-        type="button"
-        onClick={onToggleAdd}
-        className={cn(isAdding ? 'btn-secondary' : 'btn-primary', 'text-xs')}
-      >
-        {isAdding ? (
-          <>
-            <X className="w-3.5 h-3.5" /> {t('tx.closeQuickAdd')}
-          </>
-        ) : (
-          <>
-            <Plus className="w-3.5 h-3.5" /> {t('tx.quickAdd')}
-          </>
-        )}
-      </button>
     </div>
   )
 }

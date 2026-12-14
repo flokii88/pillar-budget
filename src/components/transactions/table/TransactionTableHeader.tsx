@@ -48,7 +48,7 @@ export default function TransactionTableHeader({
         <th className="text-left px-3 py-3 w-32">{renderSortHeader(t('tx.colDate'), 'date')}</th>
         <th className="text-left px-3 py-3">{renderSortHeader(t('tx.colLabel'), 'libelle_simplifie')}</th>
         <th className="text-left px-3 py-3 w-36">{renderSortHeader(t('tx.colType'), 'type')}</th>
-        <th className="text-left px-3 py-3 w-48">{renderSortHeader(t('tx.colCategory'), 'categorie')}</th>
+        <th className="text-left px-3 py-3 w-64">{renderSortHeader(t('tx.colCategory'), 'categorie')}</th>
         <th className="text-right px-3 py-3 w-32">
           {renderSortHeader(`${t('tx.colDebit')} (${getCurrencySymbol()})`, 'debit', 'right')}
         </th>

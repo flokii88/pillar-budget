@@ -127,7 +127,6 @@ export default function TransactionTable({
         catFilter={catFilter}
         types={types}
         categories={categoriesList}
-        isAdding={isAdding}
         onSearchChange={val => {
           setSearch(val)
           setPage(1)
@@ -145,11 +144,6 @@ export default function TransactionTable({
           setTypeFilter('')
           setCatFilter('')
           setPage(1)
-        }}
-        onToggleAdd={() => {
-          const next = !isAdding
-          setIsAdding(next)
-          onToggleAddRow?.(next)
         }}
       />
 

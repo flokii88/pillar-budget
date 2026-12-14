@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { Plus, Download, Sparkles, AlertCircle, Calendar } from 'lucide-react'
+import { Plus, Download, Sparkles, AlertCircle } from 'lucide-react'
 import { PocketBaseGuard } from '@/components/ui/PocketBaseRequiredState'
 import { useStore } from '@/store/useStore'
 import { Transaction } from '@/lib/types'
@@ -9,19 +9,18 @@ import {
   deleteTransactionPB,
   deduplicateTransactionsPB,
 } from '@/lib/sync'
-import { useMonthTransactions, useAvailableMonths, QUERY_KEYS } from '@/lib/queries'
+import { useMonthTransactions, QUERY_KEYS } from '@/lib/queries'
 import { useQueryClient } from '@tanstack/react-query'
-import { moisToLabel, countDuplicateTransactions } from '@/lib/utils'
+import { countDuplicateTransactions } from '@/lib/utils'
 import TransactionTable from '@/components/transactions/TransactionTable'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { useTranslation } from '@/i18n'
 
 export default function Transactions() {
-  const { selectedMonth, setSelectedMonth } = useStore()
+  const { selectedMonth } = useStore()
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { data: monthTx = [], isLoading: loading, error: queryError, refetch } = useMonthTransactions(selectedMonth)
-  const { data: availableMonths = [selectedMonth] } = useAvailableMonths()
   const [actionError, setActionError] = useState<string | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [showAddRow, setShowAddRow] = useState(false)
@@ -149,35 +148,17 @@ export default function Transactions() {
         </div>
       )}
 
-      {/* Header avec sélecteur de mois compact */}
+      {/* Header */}
       <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-3 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white capitalize">
-              {t('tx.title')}
-            </h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              {monthTx.length > 1
-                ? t('tx.countPlural', { count: monthTx.length })
-                : t('tx.countSingular', { count: monthTx.length })}
-            </p>
-          </div>
-
-          {/* Sélecteur de mois compact */}
-          <div className="relative">
-            <select
-              value={selectedMonth}
-              onChange={e => setSelectedMonth(e.target.value)}
-              className="input text-sm font-semibold py-1.5 pl-3 pr-8 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded-xl cursor-pointer shadow-sm appearance-none capitalize"
-            >
-              {availableMonths.map(m => (
-                <option key={m} value={m}>
-                  {moisToLabel(m)}
-                </option>
-              ))}
-            </select>
-            <Calendar className="w-4 h-4 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white capitalize">
+            {t('tx.title')}
+          </h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+            {monthTx.length > 1
+              ? t('tx.countPlural', { count: monthTx.length })
+              : t('tx.countSingular', { count: monthTx.length })}
+          </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">

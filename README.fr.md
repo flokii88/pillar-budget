@@ -1,7 +1,17 @@
 <div align="center">
   <h1><b>Pillar Budget 💳🌊</b></h1>
   <p>
+    <strong>Application PWA auto-hébergeable de budget familial et personnel — 1 seul conteneur, SQLite embarqué, zéro base externe.</strong>
+  </p>
+  <p>
     <a href="./README.md">🇬🇧 English</a> &nbsp;|&nbsp; <a href="./README.fr.md">🇫🇷 Lire en Français</a>
+  </p>
+  <p>
+    <img src="https://img.shields.io/badge/Docker-1%20Conteneur-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker 1 Conteneur" />
+    <img src="https://img.shields.io/badge/Base%20de%20donn%C3%A9es-SQLite%20embarqu%C3%A9-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite embarqué" />
+    <img src="https://img.shields.io/badge/Backend-Node.js%2022%20%2F%20Fastify-000000?style=flat-square&logo=fastify&logoColor=white" alt="Fastify" />
+    <img src="https://img.shields.io/badge/Frontend-React%2018%20%2F%20Vite%20PWA-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React PWA" />
+    <img src="https://img.shields.io/badge/Licence-MIT-10b981?style=flat-square" alt="Licence MIT" />
   </p>
   <br />
   <p>
@@ -9,13 +19,13 @@
   </p>
 </div>
 
-**Pillar Budget** est une application web (PWA) auto-hébergeable de gestion de budget familial et personnel, fondée sur la méthode **55 / 25 / 20** (Essentiel, Loisirs, Épargne) et propulsée par **PocketBase** pour une maîtrise totale de vos données financières.
+**Pillar Budget** est une application web (PWA) auto-hébergeable de gestion de budget familial et personnel, fondée sur la méthode **55 / 25 / 20** (Essentiel, Loisirs, Épargne). Elle fonctionne dans **un seul conteneur Docker tout-en-un** avec une **base de données SQLite embarquée**, des sauvegardes automatiques quotidiennes, un accès foyer multi-utilisateurs, l'import CSV et une synchronisation Open Banking optionnelle en lecture seule.
 
 ---
 
 > [!NOTE]
 > **🤖 Disclaimer — Développement assisté par IA**  
-> Cette application a été entièrement développée avec l'aide d'agents d'intelligence artificielle (AI Coding Agents). L'architecture produit, l'expérience utilisateur (UX/UI) et les règles métier ont été conçues et pilotées humainement, tandis que l'implémentation du code (React, TypeScript, Tailwind CSS, PocketBase) a été réalisée en binôme avec l'IA.
+> Cette application a été développée avec l'aide d'agents d'intelligence artificielle (AI Coding Agents). L'architecture produit, l'expérience utilisateur (UX/UI) et les règles métier ont été conçues et pilotées humainement, tandis que l'implémentation du code (React, TypeScript, Tailwind CSS, Fastify, SQLite) a été réalisée en binôme avec l'IA.
 
 ---
 
@@ -27,178 +37,158 @@ J'ai utilisé beaucoup d'applications de gestion de budget au fil des années, m
 
 ---
 
-## 📋 Pré-requis (Installation Docker)
+## ✨ Nouveauté — Architecture unifiée 1 conteneur + SQLite embarqué
 
-Pour déployer **Pillar Budget** et sa base de données **PocketBase** via Docker, vous aurez simplement besoin de :
+Auparavant, déployer Pillar Budget demandait **3 services distincts** (PocketBase + front Nginx + sidecar Open Banking), la création manuelle d'un compte superuser et l'import du schéma de base.
 
-- **Docker Engine** (version 20.10+) et **Docker Compose** (v2+) installés sur votre machine, NAS ou serveur.
-- Deux ports disponibles sur votre hôte (par défaut) :
-  - `8090` pour l'API et l'interface d'administration **PocketBase**.
-  - `3000` pour l'interface web **Pillar Budget**.
+Tout est désormais réuni dans **1 seul conteneur** (`1 image · 1 port · 1 volume`) :
 
-*(Optionnel : Node.js 18+ et Git uniquement si vous souhaitez lancer ou compiler le projet en mode développement local depuis les sources).*
+| | Avant (Stack PocketBase) | Maintenant (SQLite unifié) |
+|---|---|---|
+| **Conteneurs** | 3 (`pocketbase` + `pillar-budget` + `banking-sidecar`) | **1 seul (`pillar-budget`)** |
+| **Configuration BDD** | Admin UI `:8090/_/`, superuser, `pb_schema.json` | **Zéro configuration** (migrations SQLite automatiques) |
+| **Ports exposés** | `3000` + `8090` | **`3000` uniquement** |
+| **Auth & Sessions** | JWT dans `localStorage` | **Cookie `HttpOnly` + sessions SQLite + `scrypt`** |
+| **Sauvegardes** | Sauvegardes PocketBase manuelles | **Snapshots quotidiens propres (rétention 7 jours) + téléchargement `.db` en 1 clic** |
+| **Open Banking** | Sidecar séparé + identifiants superuser | **Module intégré conditionnel** (`BANKING_ENABLED=false` par défaut) |
 
 ---
 
-## 🚀 Consignes d'installation
+## 🚀 Démarrage rapide (Docker Compose)
 
-L'installation se déroule en deux étapes : la mise en route de **PocketBase** (base de données), suivie du lancement de **Pillar Budget** (application front-end).
+### Pré-requis
+- **Docker Engine** (v20.10+) et **Docker Compose** (v2+) sur votre machine, NAS (Synology, Unraid, TrueNAS), Raspberry Pi ou serveur.
+- Un seul port disponible sur votre hôte (par défaut : `3000`).
 
-### Étape 1 : Installer et configurer PocketBase
-
-Pillar Budget s'appuie sur **PocketBase** pour stocker vos transactions, règles budgétaires, catégories, dépenses fixes et comptes du foyer.
-
-#### A. Lancer PocketBase
-Créez ou ajoutez le service `pocketbase` dans votre fichier `docker-compose.yml` :
+### 1. Créez votre `docker-compose.yml`
 
 ```yaml
 services:
-  pocketbase:
-    image: ghcr.io/muchobien/pocketbase:latest
-    container_name: pillar-budget-pocketbase
+  pillar-budget:
+    image: ghcr.io/flokii88/pillar-budget:latest
+    container_name: pillar-budget
     restart: unless-stopped
     ports:
-      - "8090:8090"
+      - "${PILLAR_BUDGET_PORT:-3000}:3000"
     volumes:
-      - ./pb_data:/pb_data
-      - ./pb_migrations:/pb_migrations
-    command:
-      - --dir=/pb_data
-      - --migrationsDir=/pb_migrations
-      - --http=0.0.0.0:8090
+      - pillar_data:/data
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  pillar_data:
 ```
 
-Démarrez le conteneur PocketBase :
+### 2. Lancez le conteneur
+
 ```bash
-docker compose up -d pocketbase
+docker compose pull
+docker compose up -d
 ```
-*(Alternative hors Docker : vous pouvez aussi lancer directement l'exécutable PocketBase avec `pocketbase serve --http=0.0.0.0:8090 --migrationsDir=./pb_migrations`).*
 
-#### B. Créer le compte administrateur PocketBase
-1. Ouvrez l'interface d'administration dans votre navigateur : **`http://<IP-DE-VOTRE-SERVEUR>:8090/_/`** (ou `http://127.0.0.1:8090/_/` en local).
-2. Créez votre compte super-administrateur PocketBase lors du premier accès.
-
-#### C. Importer le schéma des collections (`pb_schema.json`)
-Si les migrations automatiques (`pb_migrations`) n'ont pas été montées, vous pouvez importer la structure en 3 clics :
-1. Dans l'interface d'administration PocketBase, rendez-vous dans **Settings (⚙️) → Import collections**.
-2. Cliquez sur **Load from JSON file** et sélectionnez le fichier `pb_schema.json` situé dans le dépôt.
-3. Cliquez sur **Review** puis validez l'import pour créer automatiquement toutes les collections (`transactions`, `fixed_expenses`, `budget_rules`, `categories`, `budget_types`, `categorization_rules`, `users`, `app_status`).
+### 3. Accédez à l'application
+- Ouvrez **`http://localhost:3000`** (ou `http://<IP-DE-VOTRE-SERVEUR>:3000`).
+- **Nouvel utilisateur** : créez le premier compte du foyer, sauvegardez votre **Clé de secours personnelle (`BF-...`)**, puis suivez l'**assistant de configuration en 7 étapes**.
+- **Déjà utilisateur PocketBase** : cliquez directement sur **« Importer `pb_data/data.db` »** sur l'écran d'accueil (voir ci-dessous).
 
 ---
 
-### Étape 2 : Installer et lancer Pillar Budget (et son sidecar Open Banking optionnel)
+## 🔄 Migrer depuis PocketBase
 
-Une fois PocketBase opérationnel, vous pouvez déployer **Pillar Budget** et son **sidecar Open Banking** via les images Docker officielles (`ghcr.io/flokii88/pillar-budget:latest` et `ghcr.io/flokii88/pillar-budget-banking-sidecar:latest`), ou utiliser directement le fichier [`docker-compose.yml`](./docker-compose.yml) du dépôt :
+Si vous utilisiez déjà Pillar Budget avec PocketBase, un moteur de migration atomique intégré importe **l'intégralité de vos données** (`users`, `transactions`, `fixed_expenses`, `budget_rules`, `categories`, `budget_types`, `categorization_rules`, `bank_connections` et `bank_accounts`) en préservant tous les identifiants, vos clés de secours et vos mots de passe actuels (conversion transparente `bcrypt → scrypt` dès la première connexion).
 
-1. **Ajoutez `pillar-budget` et `banking-sidecar` à votre `docker-compose.yml`** :
-   ```yaml
-   services:
-     pillar-budget:
-       image: ghcr.io/flokii88/pillar-budget:latest
-       container_name: pillar-budget
-       restart: unless-stopped
-       ports:
-         - "${PILLAR_BUDGET_PORT:-3000}:80"
-       depends_on:
-         banking-sidecar:
-           condition: service_healthy
+### Option A — Import en 1 clic depuis l'interface (Recommandée)
+1. Dans votre ancienne Admin UI PocketBase (`:8090/_/`), allez dans **Settings → Backups → Create new backup**, téléchargez le `.zip` et extrayez **`data.db`**.
+2. Démarrez le nouveau conteneur Pillar Budget avec un volume `/data` vide et ouvrez `http://<IP-DE-VOTRE-SERVEUR>:3000`.
+3. Cliquez sur **« Déjà utilisateur PocketBase ? Importer `pb_data/data.db` »** et sélectionnez votre fichier `data.db`.
+4. Connectez-vous avec votre email et votre mot de passe habituels.
 
-     banking-sidecar:
-       image: ghcr.io/flokii88/pillar-budget-banking-sidecar:latest
-       container_name: pillar-budget-banking-sidecar
-       restart: unless-stopped
-       env_file:
-         # Désactivé par défaut (BANKING_ENABLED=false) si .env.banking est absent
-         - path: .env.banking
-           required: false
-       environment:
-         - HOST=0.0.0.0
-         - PORT=3001
-       volumes:
-         - ${ENABLE_BANKING_PRIVATE_KEY_HOST_PATH:-/dev/null}:/run/secrets/enable_banking_private.pem:ro
-       expose:
-         - "3001"
-       security_opt:
-         - no-new-privileges:true
-       read_only: true
-       tmpfs:
-         - /tmp
-   ```
-   *(Si vous n'utilisez pas la synchro bancaire, aucun fichier `.env.banking` n'est requis : `banking-sidecar` démarre en veille avec `BANKING_ENABLED=false`.)*
+*(Par sécurité, l'endpoint HTTP de migration est strictement verrouillé et renvoie `409 Conflict` dès qu'au moins un utilisateur existe en base.)*
 
-2. **Démarrez les conteneurs** :
-   ```bash
-   docker compose pull
-   docker compose up -d
-   ```
-
-3. **Accédez à l'application** :
-   - Ouvrez **`http://localhost:3000`** (ou `http://<IP-DE-VOTRE-SERVEUR>:3000`).
-   - Renseignez l'URL de votre instance PocketBase (`http://<IP-DE-VOTRE-SERVEUR>:8090`) directement depuis l'écran de connexion si nécessaire.
-   - Au premier lancement, créez le **premier compte du foyer**. Une **Clé de secours personnelle** (`BF-...`) vous sera remise afin de pouvoir réinitialiser votre mot de passe à tout moment sans avoir besoin de configurer un serveur mail (SMTP).
-   - Laissez-vous guider par l'**assistant de configuration pas-à-pas** !
+### Option B — Migration en ligne de commande (CLI)
+```bash
+docker compose run --rm -v /chemin/vers/pb_data:/import:ro pillar-budget \
+  node dist/cli.js migrate-from-pocketbase /import/data.db
+```
 
 ---
 
-## ✨ Fonctionnalités clés
+## 💾 Sauvegardes, Restauration & CLI d'administration
 
-### 🧭 1. Assistant d'onboarding pas-à-pas (7 étapes)
-Un parcours guidé au premier lancement (relançable à tout moment) pour paramétrer votre budget en quelques minutes :
-- Connexion et test de santé en direct de votre serveur **PocketBase**.
-- Définition des **revenus théoriques** du foyer (mode simple ou détaillé) et choix de la **devise** (`€`, `$`, `£`, `CHF`, `¥`, etc.).
-- Personnalisation des ratios **Essentiel / Loisirs / Épargne** (méthode **55 / 25 / 20** par défaut).
-- Configuration des **poches d'épargne** (en montants fixes ou en pourcentages).
-- Structuration des **Catégories & Types** et saisie de vos **Charges fixes** récurrentes.
+Vos données sont stockées dans `/data/pillar.db` (SQLite mode WAL), garantissant une continuité totale entre votre ordinateur et votre mobile (PWA).
+
+- **Snapshots quotidiens automatiques** : un snapshot SQLite propre et intègre (compatible WAL) est créé chaque jour dans `/data/backups/pillar-YYYY-MM-DD.db` avec une **rétention glissante de 7 jours** (configurable via `BACKUP_RETENTION_DAYS`). Vous pouvez sauvegarder `/data/backups/` à chaud via Synology HyperBackup, restic, Borg ou rsync sans arrêter le conteneur.
+- **Téléchargement manuel en 1 clic** : dans **Paramètres → Données → Télécharger (.db)**.
+- **Restaurer une sauvegarde (à froid)** :
+  ```bash
+  docker compose stop pillar-budget
+  docker compose run --rm -v /chemin/vers/backup:/backup:ro pillar-budget \
+    node dist/cli.js restore /backup/pillar-2026-12-28.db
+  docker compose start pillar-budget
+  ```
+- **Réinitialisation de mot de passe en dernier recours** (si perte simultanée du mot de passe et de la clé `BF-...`) :
+  ```bash
+  docker compose exec pillar-budget node dist/cli.js reset-password votre@email.com
+  ```
+
+---
+
+## ✨ Fonctionnalités principales
+
+### 🧭 1. Assistant de configuration pas à pas (7 étapes)
+- Choix de la **langue**, de la **devise** (`€`, `$`, `£`, `CHF`, `¥`, etc.) et des **revenus cibles** du foyer (mode simple ou détaillé).
+- Répartition **Essentiel / Loisirs / Épargne** personnalisable (**55 / 25 / 20** par défaut).
+- Configuration des **enveloppes d'épargne**, **Catégories & Types** et **Dépenses fixes récurrentes**.
 
 ### 📊 2. Tableau de bord analytique & méthode 55 / 25 / 20
-- **Cartes KPI mensuelles** : Revenus réels, Dépenses totales, Solde restant du mois et Épargne cumulée.
-- **Jauges budgétaires 55 / 25 / 20** : barres de progression visuelles avec indicateur immédiat de sous-budget ou de dépassement pour chaque pilier.
-- **Suivi intelligent des charges fixes** : visualisation des prélèvements **déjà passés** vs **en attente** sur le mois, avec rapprochement automatique (par mot-clé et marge de tolérance en €) ou pointage manuel en un clic.
-- **Ventilation de l'épargne & Graphique 6 mois** : répartition dynamique dans vos poches d'épargne et suivi de l'évolution de vos flux sur 6 mois.
+- **Cartes KPI mensuelles** : Revenus réels, Dépenses totales, Solde du mois et Épargne réelle.
+- **Jauges 55 / 25 / 20** : barres de progression visuelles avec alerte immédiate en cas de dépassement.
+- **Suivi intelligent des dépenses fixes** : vue mensuelle des charges passées vs en attente, avec rapprochement automatique (mot-clé + tolérance de montant) ou pointage en 1 clic.
+- **Ventilation de l'épargne & graphique d'évolution sur 6 mois**.
 
-### ⚡ 3. Gestion des transactions & Pointage bancaire
-- **Édition en ligne ultra-rapide** : modifiez dates, libellés, montants, types et catégories directement dans le tableau sans ouvrir de fenêtre modale.
-- **Filtrage contextuel** : le choix d'un Type filtre automatiquement les Catégories correspondantes.
-- **Exclusion en un clic** : ignorez certaines opérations (virements internes, remboursements exceptionnels) pour ne pas fausser vos statistiques.
-- **Réconciliation bancaire** : comparez le solde calculé avec le solde réel de votre compte bancaire pour détecter immédiatement tout écart.
+### ⚡ 3. Transactions mensuelles & rapprochement bancaire
+- **Édition rapide en ligne** directement dans le tableau (date, libellé, montant, type, catégorie).
+- **Exclusion en 1 clic** des virements internes ou remboursements exceptionnels.
+- **Rapprochement bancaire** pour comparer votre solde calculé avec votre solde bancaire réel.
 
-### 🏊‍♂️ 4. Import CSV & Catégorisation automatique (Swimlanes)
-- **Import CSV universel** : associez facilement les colonnes de n'importe quel export bancaire (Date, Libellé, Montant ou Débit/Crédit).
-- **Détection intelligente des doublons** : repérage automatique des opérations déjà présentes (date + montant) avec arbitrage interactif avant import.
-- **Moteur de règles par mots-clés** : associez automatiquement un libellé bancaire (ex. `NETFLIX`, `CARREFOUR`, `EDF`) à un Type et une Catégorie, avec application rétroactive sur tout votre historique.
-- **Vue Kanban Swimlanes** : triez et classez visuellement les transactions restantes par colonnes.
+### 🏊‍♂️ 4. Import CSV & catégorisation automatique (Swimlanes)
+- **Mapping CSV universel** compatible avec n'importe quel export bancaire et détection des doublons avant import.
+- **Moteur de règles par mots-clés** (`NETFLIX`, `CARREFOUR`, `EDF`, …) avec application rétroactive en 1 clic.
+- **Vue Swimlanes Kanban** pour trier visuellement les opérations restantes.
 
-### 🔐 5. Multi-utilisateurs Foyer, Sécurité & Sauvegarde
-- **Gestion du foyer sans serveur SMTP** : ajoutez des membres à votre foyer via un mot de passe temporaire, et réinitialisez votre accès grâce à votre **Clé de secours personnelle**.
-- **Sauvegarde & Restauration complète** : exportez et réimportez l'intégralité de votre base (JSON) ou vos transactions mensuelles (CSV), avec outils de dédoublonnage et de réinitialisation ciblée.
-- **Interface moderne & Bilingue** : disponible en **Français** et **Anglais**, avec thème **Clair / Sombre** et support **PWA** (installable sur mobile et desktop).
+### 🔐 5. Foyer multi-utilisateurs & Sécurité renforcée
+- **Gestion du foyer sans SMTP** : invitation de membres avec changement de mot de passe forcé à la première connexion et récupération hors-ligne via clé `BF-...` hashée.
+- **Sécurité par conception** : cookies `HttpOnly; SameSite=Lax` (`Secure` auto-détecté en HTTPS), hashage `scrypt`, protection CSRF `Origin`/`Sec-Fetch-Site`, `Cache-Control: no-store` sur `/api/*`, redaction Pino des secrets, en-têtes CSP, conteneur non-root en lecture seule.
+- **Interface bilingue (FR / EN)**, thème Clair / Sombre, PWA installable sur mobile et desktop.
 
-### 🏦 6. Synchronisation bancaire Open Banking (Optionnelle)
-- **Synchronisation automatique en lecture seule** : connectez vos comptes via **Enable Banking** (AISP agréé), avec synchronisation automatique 2×/jour (`BANKING_SYNC_INTERVAL_HOURS=12`) et synchronisation manuelle par compte.
-- **Réconciliation CSV** : détection et rapprochement automatiques avec vos anciens imports CSV pour éviter tout doublon.
-- **Sécurité renforcée** : chiffrement AES-256-GCM au repos, HTTPS obligatoire, bannière d'alerte avant expiration du consentement DSP2 (14 jours avant), et outil de diagnostic `npm run doctor`.
+### 🏦 6. Synchronisation Open Banking (Optionnelle)
+- **Synchronisation automatique en lecture seule** via **Enable Banking** (agrégateur agréé AISP), synchro automatique 2×/jour (`BANKING_SYNC_INTERVAL_HOURS=12`), synchro manuelle à la demande et indicateur d'état + date/heure de dernière synchro dans la barre supérieure.
+- **Déduplication CSV ↔ Banque** pour éviter les doublons lors de la transition depuis l'import CSV.
+- **Fail-fast & chiffré** : désactivé par défaut (`BANKING_ENABLED=false`) ; refuse de démarrer si activé sans HTTPS (`PUBLIC_BASE_URL`), clé 256 bits (`BANKING_ENCRYPTION_KEY`, AES-256-GCM) et configuration Enable Banking valide.
 
 ---
 
-## 🏦 Synchronisation bancaire (optionnelle)
+## 🏦 Synchronisation bancaire & mentions légales (Optionnelle)
 
-Pillar Budget peut, en option, importer automatiquement vos opérations comptabilisées via l'API d'un prestataire agréé (Enable Banking). Cette fonction est **désactivée par défaut**.
+Pour activer Open Banking, ajoutez un fichier `.env.banking` (basé sur [`server/.env.example`](server/.env.example)) et montez votre clé privée RSA Enable Banking en lecture seule dans le même conteneur unique. Guide complet : [`docs/banking/ENABLE_BANKING.md`](docs/banking/ENABLE_BANKING.md).
 
-- Pillar Budget n'est **ni un établissement financier ni un prestataire de services de paiement**, et n'est **pas affilié** à Enable Banking ni à votre banque.
-- Les accès aux comptes sont assurés par Enable Banking, prestataire agréé AISP. Pillar Budget ne voit **jamais** vos identifiants bancaires et fonctionne en **lecture seule**.
-- L'application est **auto-hébergée** : vos données restent sur votre serveur. Le projet n'héberge aucun service, n'a pas accès à vos données et n'intègre aucune télémétrie.
-- Vous créez et gardez **vos propres clés** chez le prestataire. Ne les partagez jamais et ne les commitez jamais.
-- Vous êtes responsable de la sécurité de votre instance (HTTPS obligatoire, mises à jour, sauvegardes, accès).
-- Le logiciel est fourni « tel quel », sans garantie, conformément à la licence MIT.
-- Vous utilisez les services d'Enable Banking selon **leurs** conditions générales.
+- Pillar Budget **n'est ni un établissement financier ni un prestataire de services de paiement**, et n'est **pas affilié** à Enable Banking ni à votre banque.
+- L'accès aux comptes est opéré par Enable Banking, agrégateur agréé AISP. Pillar Budget ne voit **jamais** vos identifiants bancaires et fonctionne strictement en **lecture seule**.
+- L'application est **auto-hébergée** : vos données restent sur votre propre serveur. Le projet n'héberge aucun service, n'a accès à aucune donnée et n'inclut aucune télémétrie.
+- Vous créez et conservez **vos propres clés** chez l'agrégateur. Ne les partagez ni ne les commitez jamais.
+- Vous êtes responsable de la sécurisation de votre instance (HTTPS obligatoire pour Open Banking, mises à jour, sauvegardes, contrôle d'accès).
+- Le logiciel est fourni « en l'état », sans garantie, sous licence MIT. Vous utilisez les services d'Enable Banking selon **leurs** conditions d'utilisation.
 
-Guide de mise en place Enable Banking : [`docs/banking/ENABLE_BANKING.md`](docs/banking/ENABLE_BANKING.md) · Changelog : [`CHANGELOG.md`](CHANGELOG.md) · Politique de sécurité : [`SECURITY.md`](SECURITY.md).
+Changelog : [`CHANGELOG.md`](CHANGELOG.md) · Politique de sécurité : [`SECURITY.md`](SECURITY.md) · Décisions d'architecture : [`docs/banking/DECISIONS.md`](docs/banking/DECISIONS.md).
 
 ---
 
 ## ☕ Soutenir le projet
 
-Si **Pillar Budget** vous aide au quotidien à reprendre le contrôle sur vos finances et à remplacer vos vieux fichiers Excel, vous pouvez soutenir mon travail et m'offrir un café :
+Si **Pillar Budget** vous aide à reprendre le contrôle de vos finances et à remplacer vos anciens tableaux Excel, vous pouvez soutenir mon travail en m'offrant un café :
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-flokii88-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/flokii88)
 

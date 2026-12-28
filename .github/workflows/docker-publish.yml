@@ -31,7 +31,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract metadata (frontend)
+      - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
@@ -41,31 +41,10 @@ jobs:
             type=ref,event=branch
             type=semver,pattern={{version}}
 
-      - name: Build and push frontend Docker image
+      - name: Build and push unified Docker image
         uses: docker/build-push-action@v5
         with:
           context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            VITE_POCKETBASE_URL=${{ vars.VITE_POCKETBASE_URL || 'http://127.0.0.1:8090' }}
-
-      - name: Extract metadata (banking-sidecar)
-        id: meta_sidecar
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}-banking-sidecar
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=branch
-            type=semver,pattern={{version}}
-
-      - name: Build and push banking-sidecar Docker image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./banking-sidecar
-          file: ./banking-sidecar/Dockerfile
-          push: true
-          tags: ${{ steps.meta_sidecar.outputs.tags }}
-          labels: ${{ steps.meta_sidecar.outputs.labels }}

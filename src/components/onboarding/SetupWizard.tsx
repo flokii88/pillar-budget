@@ -15,9 +15,6 @@ import {
   RefreshCw,
   X,
   Layers,
-  Database,
-  Wifi,
-  WifiOff,
   Coins,
 } from 'lucide-react'
 import { BudgetRules, CurrencyCode, SavingsRuleItem, BudgetCategory, FixedExpense, SavingsMode } from '@/lib/types'
@@ -29,14 +26,11 @@ import {
   SUPPORTED_CURRENCIES,
 } from '@/lib/constants'
 import { useStore } from '@/store/useStore'
-import pb, { updatePocketBaseUrl } from '@/lib/pocketbase'
 import {
   saveBudgetRulesPB,
   saveCategoryPB,
   saveFixedExpensePB,
   checkPocketBaseHealth,
-  subscribeSyncStatus,
-  SyncStatus,
 } from '@/lib/sync'
 import {
   useBudgetRules,
@@ -84,37 +78,6 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
 
   // Navigation Étape 1 à 8
   const [currentStep, setCurrentStep] = useState<number>(1)
-
-  // ─── Step 1: PocketBase ─────────────────────────────────────────────────────
-  const [pbUrlInput, setPbUrlInput] = useState<string>(pb.baseUrl)
-  const [isTestingPb, setIsTestingPb] = useState<boolean>(false)
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>({
-    isOnline: false,
-    isSyncing: false,
-    lastSyncTime: null,
-    error: null,
-  })
-
-  useEffect(() => {
-    return subscribeSyncStatus(setSyncStatus)
-  }, [])
-
-  useEffect(() => {
-    if (isOpen) {
-      setPbUrlInput(pb.baseUrl)
-      checkPocketBaseHealth()
-    }
-  }, [isOpen])
-
-  const handleTestPocketBase = async () => {
-    setIsTestingPb(true)
-    updatePocketBaseUrl(pbUrlInput)
-    const ok = await checkPocketBaseHealth()
-    if (ok) {
-      await invalidateAllBudgetQueries(queryClient)
-    }
-    setIsTestingPb(false)
-  }
 
   // ─── Step 2: Devise & Revenus ───────────────────────────────────────────────
   const setStoreCurrency = useStore(s => s.setCurrency)
@@ -435,13 +398,12 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
 
   const stepsMeta = [
     { num: 1, label: t('wizard.stepLang'), icon: Globe },
-    { num: 2, label: t('wizard.stepPb'), icon: Database },
-    { num: 3, label: t('wizard.stepIncome'), icon: Wallet },
-    { num: 4, label: t('wizard.stepSplit'), icon: PieChart },
-    { num: 5, label: t('wizard.stepSavings'), icon: PiggyBank },
-    { num: 6, label: t('wizard.stepCategories'), icon: Tag },
-    { num: 7, label: t('wizard.stepFixed'), icon: Receipt },
-    { num: 8, label: t('wizard.stepSummary'), icon: CheckCircle2 },
+    { num: 2, label: t('wizard.stepIncome'), icon: Wallet },
+    { num: 3, label: t('wizard.stepSplit'), icon: PieChart },
+    { num: 4, label: t('wizard.stepSavings'), icon: PiggyBank },
+    { num: 5, label: t('wizard.stepCategories'), icon: Tag },
+    { num: 6, label: t('wizard.stepFixed'), icon: Receipt },
+    { num: 7, label: t('wizard.stepSummary'), icon: CheckCircle2 },
   ]
 
   return (
@@ -506,7 +468,7 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
         <div className="w-full bg-gray-200 dark:bg-gray-800 h-1">
           <div
             className="h-full bg-gradient-to-r from-primary-500 via-indigo-500 to-emerald-500 transition-all duration-300"
-            style={{ width: `${(currentStep / 8) * 100}%` }}
+            style={{ width: `${(currentStep / 7) * 100}%` }}
           />
         </div>
       </header>
@@ -519,7 +481,7 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
           <div className="space-y-6 animate-fade-in max-w-3xl mx-auto w-full">
             <div className="space-y-1 text-center sm:text-left">
               <span className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-primary-400">
-                {t('wizard.stepOf', { step: 1, total: 8 })}
+                {t('wizard.stepOf', { step: 1, total: 7 })}
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white flex items-center gap-2 justify-center sm:justify-start">
                 <Globe className="w-7 h-7 text-primary-500" />
@@ -578,119 +540,12 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
           </div>
         )}
 
-        {/* ════════════ ÉTAPE 2 : CONNEXION POCKETBASE ════════════ */}
+        {/* ════════════ ÉTAPE 2 : REVENUS ════════════ */}
         {currentStep === 2 && (
           <div className="space-y-6 animate-fade-in max-w-3xl mx-auto w-full">
             <div className="space-y-1 text-center sm:text-left">
               <span className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-primary-400">
-                {t('wizard.stepOf', { step: 2, total: 8 })}
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white flex items-center gap-2 justify-center sm:justify-start">
-                <Database className="w-7 h-7 text-primary-500" />
-                {t('wizard.pbTitle')}
-              </h2>
-              <p className="text-sm text-gray-500 dark:text-gray-400 max-w-2xl">
-                {t('wizard.pbSub')}
-              </p>
-            </div>
-
-            <div className="card p-6 sm:p-8 space-y-5 border-2 border-primary-100 dark:border-primary-900/40">
-              <div className="flex items-center justify-between flex-wrap gap-3">
-                <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  {t('wizard.pbStatusLabel')}
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-                    isTestingPb || syncStatus.isSyncing
-                      ? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
-                      : syncStatus.isOnline
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800'
-                      : 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/40 dark:text-red-400 dark:border-red-800'
-                  }`}
-                >
-                  {isTestingPb || syncStatus.isSyncing ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      {t('wizard.pbChecking')}
-                    </>
-                  ) : syncStatus.isOnline ? (
-                    <>
-                      <Wifi className="w-3.5 h-3.5" />
-                      {t('wizard.pbConnected')}
-                    </>
-                  ) : (
-                    <>
-                      <WifiOff className="w-3.5 h-3.5" />
-                      {t('wizard.pbOffline')}
-                    </>
-                  )}
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300">
-                  {t('wizard.pbUrlLabel')}
-                </label>
-                <div className="flex flex-col sm:flex-row gap-2.5">
-                  <input
-                    type="url"
-                    value={pbUrlInput}
-                    onChange={e => setPbUrlInput(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        handleTestPocketBase()
-                      }
-                    }}
-                    placeholder="http://127.0.0.1:8090"
-                    className="input flex-1 font-mono text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleTestPocketBase}
-                    disabled={isTestingPb}
-                    className="btn-primary px-5 py-2.5 text-sm font-semibold flex items-center justify-center gap-2 shrink-0"
-                  >
-                    <RefreshCw className={`w-4 h-4 ${isTestingPb ? 'animate-spin' : ''}`} />
-                    <span>{t('wizard.pbTestBtn')}</span>
-                  </button>
-                </div>
-                <p className="text-xs text-gray-400">
-                  {t('wizard.pbDefaultHelp', { url: 'http://127.0.0.1:8090' })}
-                </p>
-              </div>
-
-              {syncStatus.isOnline ? (
-                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 flex items-start gap-3 text-xs text-emerald-800 dark:text-emerald-200">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <p className="font-bold">{t('wizard.pbReadyTitle', { url: pb.baseUrl })}</p>
-                    <p>
-                      {t('wizard.pbReadyDesc')}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 space-y-2 text-xs text-amber-900 dark:text-amber-200">
-                  <p className="font-bold">{t('wizard.pbNotDetected')}</p>
-                  {syncStatus.error && (
-                    <p className="text-amber-800 dark:text-amber-300">{syncStatus.error}</p>
-                  )}
-                  <p className="text-amber-700 dark:text-amber-300/90">
-                    {t('wizard.pbNotDetectedHelp')}
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ════════════ ÉTAPE 3 : REVENUS ════════════ */}
-        {currentStep === 3 && (
-          <div className="space-y-6 animate-fade-in max-w-3xl mx-auto w-full">
-            <div className="space-y-1 text-center sm:text-left">
-              <span className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-primary-400">
-                {t('wizard.stepOf', { step: 3, total: 8 })}
+                {t('wizard.stepOf', { step: 2, total: 7 })}
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white flex items-center gap-2 justify-center sm:justify-start">
                 <Wallet className="w-7 h-7 text-primary-500" />
@@ -856,11 +711,11 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
         )}
 
         {/* ════════════ ÉTAPE 4 : VENTILATION 55/25/20 ════════════ */}
-        {currentStep === 4 && (
+        {currentStep === 3 && (
           <div className="space-y-6 animate-fade-in max-w-3xl mx-auto w-full">
             <div className="space-y-1 text-center sm:text-left">
               <span className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-primary-400">
-                {t('wizard.stepOf', { step: 4, total: 8 })}
+                {t('wizard.stepOf', { step: 3, total: 7 })}
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white flex items-center gap-2 justify-center sm:justify-start">
                 <PieChart className="w-7 h-7 text-primary-500" />
@@ -1011,11 +866,11 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
         )}
 
         {/* ════════════ ÉTAPE 5 : VENTILATION DE L'ÉPARGNE ════════════ */}
-        {currentStep === 5 && (
+        {currentStep === 4 && (
           <div className="space-y-6 animate-fade-in max-w-3xl mx-auto w-full">
             <div className="space-y-1 text-center sm:text-left">
               <span className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-primary-400">
-                {t('wizard.stepOf', { step: 5, total: 8 })}
+                {t('wizard.stepOf', { step: 4, total: 7 })}
               </span>
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
@@ -1141,11 +996,11 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
         )}
 
         {/* ════════════ ÉTAPE 6 : CATÉGORIES & TYPES (HIÉRARCHIE CLAIRE À 2 MAILLES) ════════════ */}
-        {currentStep === 6 && (
+        {currentStep === 5 && (
           <div className="space-y-6 animate-fade-in max-w-4xl mx-auto w-full">
             <div className="space-y-1 text-center sm:text-left">
               <span className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-primary-400">
-                {t('wizard.stepOf', { step: 6, total: 8 })}
+                {t('wizard.stepOf', { step: 5, total: 7 })}
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white flex items-center gap-2 justify-center sm:justify-start">
                 <Tag className="w-7 h-7 text-primary-500" />
@@ -1322,11 +1177,11 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
         )}
 
         {/* ════════════ ÉTAPE 7 : DÉPENSES FIXES ════════════ */}
-        {currentStep === 7 && (
+        {currentStep === 6 && (
           <div className="space-y-6 animate-fade-in max-w-3xl mx-auto w-full">
             <div className="space-y-1 text-center sm:text-left">
               <span className="text-xs font-bold uppercase tracking-wider text-primary-600 dark:text-primary-400">
-                {t('wizard.stepOf', { step: 7, total: 8 })}
+                {t('wizard.stepOf', { step: 6, total: 7 })}
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white flex items-center gap-2 justify-center sm:justify-start">
                 <Receipt className="w-7 h-7 text-primary-500" />
@@ -1455,11 +1310,11 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
         )}
 
         {/* ════════════ ÉTAPE 8 : SYNTHÈSE & VALIDATION ════════════ */}
-        {currentStep === 8 && (
+        {currentStep === 7 && (
           <div className="space-y-6 animate-fade-in max-w-3xl mx-auto w-full">
             <div className="space-y-1 text-center sm:text-left">
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                {t('wizard.stepOf', { step: 8, total: 8 })}
+                {t('wizard.stepOf', { step: 7, total: 7 })}
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white flex items-center gap-2 justify-center sm:justify-start">
                 <CheckCircle2 className="w-7 h-7 text-emerald-500" />
@@ -1584,11 +1439,11 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
           </div>
 
           <div className="text-xs font-semibold text-gray-500 dark:text-gray-400 hidden sm:block">
-            {t('wizard.footerStep', { step: currentStep, total: 8, label: stepsMeta[currentStep - 1].label })}
+            {t('wizard.footerStep', { step: currentStep, total: 7, label: stepsMeta[currentStep - 1].label })}
           </div>
 
           <div>
-            {currentStep < 8 ? (
+            {currentStep < 7 ? (
               <button
                 type="button"
                 onClick={() => setCurrentStep(prev => prev + 1)}

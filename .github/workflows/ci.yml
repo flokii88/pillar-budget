@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run typecheck
@@ -37,19 +37,19 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  banking-sidecar:
-    name: Banking sidecar (typecheck, lint, test, build)
+  server:
+    name: Unified SQLite server (typecheck, lint, test, build)
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: banking-sidecar
+        working-directory: server
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
-          cache-dependency-path: banking-sidecar/package-lock.json
+          cache-dependency-path: server/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint

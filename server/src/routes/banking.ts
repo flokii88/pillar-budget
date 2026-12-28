@@ -58,7 +58,13 @@ export interface RegisterBankingRoutesDeps {
   readonly circuitBreaker?: ConnectionCircuitBreaker
 }
 
-function extractBearerToken(req: FastifyRequest): string | null {
+import { SESSION_COOKIE_NAME } from '../auth/middleware.js'
+
+function extractAuthToken(req: FastifyRequest): string | null {
+  const cookieToken = req.cookies?.[SESSION_COOKIE_NAME]
+  if (typeof cookieToken === 'string' && cookieToken.length > 0) {
+    return cookieToken
+  }
   const auth = req.headers.authorization
   if (!auth) return null
   const match = /^Bearer\s+(.+)$/i.exec(auth.trim())
@@ -70,7 +76,7 @@ async function requireAuthenticatedUser(
   reply: FastifyReply,
   pbClient: PocketBaseServiceClient,
 ): Promise<AuthenticatedUser | null> {
-  const token = extractBearerToken(req)
+  const token = extractAuthToken(req)
   if (!token) {
     await reply.code(401).send({ error: 'Authentication required' })
     return null

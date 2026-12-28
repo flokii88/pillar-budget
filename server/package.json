@@ -1,10 +1,10 @@
 {
-  "name": "pillar-budget-banking-sidecar",
-  "version": "2.0.2",
+  "name": "pillar-budget-server",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -17,7 +17,12 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/multipart": "^10.1.10",
     "@fastify/rate-limit": "^11.3.0",
+    "@fastify/static": "^11.0.0",
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^13.2.0",
     "fastify": "^5.2.0",
     "jose": "^6.2.19",
     "pino": "^9.6.0",
@@ -25,6 +30,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.10.0",
     "eslint": "^9.18.0",
     "eslint-plugin-security": "^3.0.1",

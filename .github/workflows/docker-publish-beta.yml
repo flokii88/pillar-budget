@@ -1,8 +1,8 @@
-name: Build and Publish Beta Docker Images
+name: Build and Publish Beta Docker Image
 
 on:
   push:
-    branches: ['feature/open-banking']
+    branches: ['feat/sqlite-unified-backend']
   workflow_dispatch:
 
 env:
@@ -31,19 +31,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push frontend (:beta)
+      - name: Build and push unified image (:beta)
         uses: docker/build-push-action@v5
         with:
           context: .
           push: true
           tags: ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}:beta
-          build-args: |
-            VITE_POCKETBASE_URL=${{ vars.VITE_POCKETBASE_URL || 'http://127.0.0.1:8090' }}
-
-      - name: Build and push banking-sidecar (:beta)
-        uses: docker/build-push-action@v5
-        with:
-          context: ./banking-sidecar
-          file: ./banking-sidecar/Dockerfile
-          push: true
-          tags: ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}-banking-sidecar:beta

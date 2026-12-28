@@ -1,8 +1,12 @@
 import fs from 'node:fs'
 import { parseConfig, ConfigError } from './config.js'
 import { buildServer } from './server.js'
+import { openDatabase } from './db/connection.js'
+import { runMigrations } from './db/migrations.js'
+import { pruneExpiredSessions } from './auth/sessions.js'
+import { SqliteBankingRepository } from './db/sqliteBankingRepository.js'
+import { startBackupScheduler } from './backup/backupService.js'
 import { EnableBankingProvider } from './providers/enableBanking.js'
-import { HttpPocketBaseServiceClient } from './pocketbaseClient.js'
 import { AccountQuotaTracker, ConnectionCircuitBreaker } from './sync/transactionSync.js'
 import { SyncScheduler } from './sync/scheduler.js'
 import { syncAllConnections } from './sync/syncAll.js'
@@ -19,8 +23,12 @@ async function main(): Promise<void> {
     throw err
   }
 
+  const db = openDatabase(config.databasePath)
+  runMigrations(db)
+  pruneExpiredSessions(db)
+
   let provider: EnableBankingProvider | undefined
-  let pbClient: HttpPocketBaseServiceClient | undefined
+  const bankingRepo = new SqliteBankingRepository(db)
 
   if (config.bankingEnabled) {
     let privateKeyPem: string
@@ -30,6 +38,7 @@ async function main(): Promise<void> {
       process.stderr.write(
         `Unable to read Enable Banking private key at ${config.enableBankingPrivateKeyPath}\n`,
       )
+      db.close()
       process.exit(1)
     }
 
@@ -38,40 +47,36 @@ async function main(): Promise<void> {
       privateKeyPem,
       environment: config.enableBankingEnv,
     })
-
-    pbClient = new HttpPocketBaseServiceClient({
-      baseUrl: config.pocketbaseUrl,
-      adminEmail: config.pocketbaseAdminEmail,
-      adminPassword: config.pocketbaseAdminPassword,
-    })
   }
 
   const quotaTracker = new AccountQuotaTracker(4)
   const circuitBreaker = new ConnectionCircuitBreaker()
 
-  const app = buildServer(config, { provider, pbClient, quotaTracker, circuitBreaker })
+  const app = buildServer(config, {
+    db,
+    provider,
+    pbClient: bankingRepo,
+    quotaTracker,
+    circuitBreaker,
+  })
 
-  if (config.bankingEnabled && pbClient) {
-    try {
-      await pbClient.ensureBankingSchema()
-      app.log.info('PocketBase banking schema verified / auto-migrated')
-    } catch (err) {
-      app.log.error(err, 'Failed to ensure PocketBase banking schema on startup')
-      process.exit(1)
-    }
-  }
+  const backupScheduler = startBackupScheduler(db, config.backupDir, {
+    retentionDays: config.backupRetentionDays,
+    onError: (err) => {
+      app.log.error(err, 'Scheduled SQLite backup failed')
+    },
+  })
 
-  let scheduler: SyncScheduler | undefined
-  if (config.bankingEnabled && provider && pbClient) {
+  let syncScheduler: SyncScheduler | undefined
+  if (config.bankingEnabled && provider) {
     const activeProvider = provider
-    const activePbClient = pbClient
     const intervalMs = config.syncIntervalHours * 60 * 60 * 1000
-    scheduler = new SyncScheduler({
+    syncScheduler = new SyncScheduler({
       intervalMs,
       onTick: async () => {
         const result = await syncAllConnections({
           provider: activeProvider,
-          pbClient: activePbClient,
+          pbClient: bankingRepo,
           quotaTracker,
           circuitBreaker,
         })
@@ -88,23 +93,28 @@ async function main(): Promise<void> {
         app.log.error(err, 'Scheduled banking sync failed')
       },
     })
-    app.addHook('onClose', async () => {
-      scheduler?.stop()
-    })
   }
+
+  app.addHook('onClose', async () => {
+    backupScheduler.stop()
+    syncScheduler?.stop()
+    db.close()
+  })
 
   try {
     await app.listen({ host: config.host, port: config.port })
-    if (scheduler && config.bankingEnabled) {
-      scheduler.start()
+    if (syncScheduler && config.bankingEnabled) {
+      syncScheduler.start()
       app.log.info(
         { intervalHours: config.syncIntervalHours },
         'Banking automatic sync scheduler started',
       )
     }
   } catch (err) {
-    scheduler?.stop()
-    app.log.error(err, 'Failed to start banking-sidecar')
+    backupScheduler.stop()
+    syncScheduler?.stop()
+    db.close()
+    app.log.error(err, 'Failed to start Pillar Budget server')
     process.exit(1)
   }
 }

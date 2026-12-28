@@ -1,5 +1,5 @@
 import { QueryClient, useQuery } from '@tanstack/react-query'
-import pb from './pocketbase'
+import { isAuthenticated } from './auth'
 import {
   fetchTransactions,
   fetchTransactionsByMonth,
@@ -44,7 +44,7 @@ export function useTransactions() {
   return useQuery({
     queryKey: QUERY_KEYS.transactions,
     queryFn: fetchTransactions,
-    enabled: pb.authStore.isValid,
+    enabled: isAuthenticated(),
   })
 }
 
@@ -52,7 +52,7 @@ export function useMonthTransactions(mois: string) {
   return useQuery({
     queryKey: QUERY_KEYS.transactionsByMonth(mois),
     queryFn: () => fetchTransactionsByMonth(mois),
-    enabled: pb.authStore.isValid && Boolean(mois),
+    enabled: isAuthenticated() && Boolean(mois),
   })
 }
 
@@ -60,7 +60,7 @@ export function useAvailableMonths() {
   return useQuery({
     queryKey: QUERY_KEYS.availableMonths,
     queryFn: fetchAvailableMonthsPB,
-    enabled: pb.authStore.isValid,
+    enabled: isAuthenticated(),
   })
 }
 
@@ -71,7 +71,7 @@ export function useCategories() {
       const list = await fetchCategories()
       return [...list].sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }))
     },
-    enabled: pb.authStore.isValid,
+    enabled: isAuthenticated(),
   })
 }
 
@@ -82,7 +82,7 @@ export function useBudgetTypes() {
       const list = await fetchBudgetTypes()
       return [...list].sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }))
     },
-    enabled: pb.authStore.isValid,
+    enabled: isAuthenticated(),
   })
 }
 
@@ -90,7 +90,7 @@ export function useCategorizationRules() {
   return useQuery({
     queryKey: QUERY_KEYS.categorizationRules,
     queryFn: fetchCategorizationRules,
-    enabled: pb.authStore.isValid,
+    enabled: isAuthenticated(),
   })
 }
 
@@ -98,7 +98,7 @@ export function useFixedExpenses() {
   return useQuery({
     queryKey: QUERY_KEYS.fixedExpenses,
     queryFn: fetchFixedExpenses,
-    enabled: pb.authStore.isValid,
+    enabled: isAuthenticated(),
   })
 }
 
@@ -125,7 +125,7 @@ export function useBudgetRules() {
             : DEFAULT_SAVINGS_RULES,
       }
     },
-    enabled: pb.authStore.isValid,
+    enabled: isAuthenticated(),
   })
 }
 
@@ -133,6 +133,6 @@ export function usePocketBaseStats() {
   return useQuery({
     queryKey: QUERY_KEYS.pbStats,
     queryFn: getPocketBaseStats,
-    enabled: pb.authStore.isValid,
+    enabled: isAuthenticated(),
   })
 }

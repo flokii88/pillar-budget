@@ -1,4 +1,4 @@
-import pb, { COLLECTIONS } from './pocketbase'
+import { apiRequest, ApiError, setUnauthorizedHandler } from './api'
 
 export interface AuthUser {
   id: string
@@ -11,53 +11,26 @@ export interface AuthUser {
 
 export type ServerAuthMode = 'has_users' | 'no_users' | 'legacy_unmigrated'
 
-const PB_ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'
-const SECRET_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+let currentUser: AuthUser | null = null
+const authListeners = new Set<(user: AuthUser | null) => void>()
 
-function randomChars(alphabet: string, length: number): string {
-  const bytes = new Uint8Array(length)
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    crypto.getRandomValues(bytes)
-  } else {
-    for (let i = 0; i < length; i++) {
-      bytes[i] = Math.floor(Math.random() * 256)
-    }
+function setCurrentUser(user: AuthUser | null): void {
+  currentUser = user
+  authListeners.forEach((fn) => fn(currentUser))
+}
+
+setUnauthorizedHandler(() => {
+  if (currentUser !== null) {
+    setCurrentUser(null)
   }
-  let out = ''
-  for (let i = 0; i < length; i++) {
-    out += alphabet[bytes[i] % alphabet.length]
-  }
-  return out
-}
+})
 
-/**
- * Génère un identifiant PocketBase valide de 15 caractères ([a-z0-9]{15}).
- */
-export function generatePocketBaseRecordId(): string {
-  return randomChars(PB_ID_ALPHABET, 15)
-}
-
-/**
- * Génère le secret interne de récupération (format XXXX-XXXX-XXXX-XXXX).
- */
-export function generateRecoverySecret(): string {
-  const raw = randomChars(SECRET_ALPHABET, 16)
-  return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}`
-}
-
-/**
- * Formate la clé de secours complète remise à l'utilisateur : BF-<userId>-<secret>
- */
-export function formatFullRecoveryKey(userId: string, secret: string): string {
-  return `BF-${userId.toLowerCase()}-${secret.toUpperCase()}`
-}
-
-/**
- * Extrait l'identifiant utilisateur PocketBase et le secret depuis une clé de secours complète.
- */
 export function parseRecoveryKey(input: string): { userId: string; secret: string } | null {
   const cleaned = input.trim().replace(/\s+/g, '')
-  const match = /^BF-([a-z0-9]{15})-([A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4})$/i.exec(cleaned)
+  const match =
+    /^BF-([a-z0-9]{15})-([A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4})$/i.exec(
+      cleaned,
+    )
   if (!match) return null
   return {
     userId: match[1].toLowerCase(),
@@ -65,90 +38,62 @@ export function parseRecoveryKey(input: string): { userId: string; secret: strin
   }
 }
 
-/**
- * Retourne l'utilisateur actuellement authentifié dans PocketBase, ou null.
- */
+export function isAuthenticated(): boolean {
+  return currentUser !== null
+}
+
 export function getCurrentUser(): AuthUser | null {
-  if (!pb.authStore.isValid) return null
-  const model = (pb.authStore as any).record || pb.authStore.model
-  if (!model || !model.id) return null
-  return {
-    id: model.id,
-    email: model.email || '',
-    name: model.name || '',
-    must_change_password: !!model.must_change_password,
-    created: model.created,
-    updated: model.updated,
+  return currentUser
+}
+
+export function subscribeAuth(listener: (user: AuthUser | null) => void): () => void {
+  authListeners.add(listener)
+  listener(currentUser)
+  return () => {
+    authListeners.delete(listener)
   }
 }
 
-/**
- * S'abonne aux changements d'état d'authentification PocketBase.
- */
-export function subscribeAuth(listener: (user: AuthUser | null) => void): () => void {
-  listener(getCurrentUser())
-  return pb.authStore.onChange(() => {
-    listener(getCurrentUser())
-  })
-}
-
-/**
- * Rafraîchit la session courante auprès de PocketBase.
- * Si le jeton est expiré ou invalide (401/403), nettoie authStore.
- */
 export async function refreshAuthSession(): Promise<AuthUser | null> {
-  if (!pb.authStore.isValid) return null
   try {
-    await pb.collection(COLLECTIONS.USERS).authRefresh()
-    return getCurrentUser()
-  } catch (err: any) {
-    if (err?.status === 401 || err?.status === 403) {
-      pb.authStore.clear()
+    const data = await apiRequest<{ user: AuthUser }>('/api/auth/me', {
+      method: 'GET',
+      skipAuthClear: true,
+    })
+    setCurrentUser(data.user)
+    return data.user
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      setCurrentUser(null)
       return null
     }
-    // En cas d'erreur réseau temporaire, conserve la session locale
-    return getCurrentUser()
+    return currentUser
   }
 }
 
-/**
- * Interroge la vue publique `app_status` pour savoir si au moins un utilisateur
- * existe déjà dans PocketBase (`has_users`) ou s'il s'agit de l'initialisation
- * du premier compte (`no_users`).
- */
 export async function checkServerAuthMode(): Promise<ServerAuthMode> {
   try {
-    const list = await pb.collection(COLLECTIONS.APP_STATUS).getList(1, 1)
-    const item = list.items?.[0] as any
-    if (!item) return 'no_users'
-    const count = Number(item.user_count) || 0
-    return count > 0 ? 'has_users' : 'no_users'
-  } catch (err: any) {
-    if (err?.status === 404) {
-      return 'legacy_unmigrated'
-    }
+    const data = await apiRequest<{ mode: 'has_users' | 'no_users'; userCount: number }>(
+      '/api/auth/status',
+      { method: 'GET', skipAuthClear: true },
+    )
+    return data.mode
+  } catch {
     return 'has_users'
   }
 }
 
-/**
- * Connexion par email et mot de passe.
- */
 export async function loginWithPassword(email: string, password: string): Promise<AuthUser> {
   const cleanEmail = email.trim().toLowerCase()
-  await pb.collection(COLLECTIONS.USERS).authWithPassword(cleanEmail, password)
-  const user = getCurrentUser()
-  if (!user) {
-    throw new Error('Authentication failed')
-  }
-  return user
+  const data = await apiRequest<{ user: AuthUser }>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: cleanEmail, password }),
+    skipAuthClear: true,
+  })
+  setCurrentUser(data.user)
+  return data.user
 }
 
-/**
- * Crée un compte utilisateur dans la collection `users` avec une clé de secours générée.
- * Si aucun utilisateur n'est actuellement connecté (création du 1er compte), connecte
- * automatiquement ce nouveau compte.
- */
 export async function registerHouseholdUser(params: {
   email: string
   password: string
@@ -158,151 +103,96 @@ export async function registerHouseholdUser(params: {
 }): Promise<{ user: AuthUser; recoveryKey: string }> {
   const cleanEmail = params.email.trim().toLowerCase()
   const cleanName = (params.name || '').trim()
-  const userId = generatePocketBaseRecordId()
-  const secret = generateRecoverySecret()
-  const mustChange = !!params.mustChangePassword
+  const shouldLogin = params.autoLogin ?? currentUser === null
 
-  const created = await pb.collection(COLLECTIONS.USERS).create({
-    id: userId,
-    email: cleanEmail,
-    emailVisibility: true,
-    name: cleanName,
-    password: params.password,
-    passwordConfirm: params.password,
-    recovery_key: secret,
-    must_change_password: mustChange,
+  const data = await apiRequest<{ user: AuthUser; recoveryKey: string }>('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      email: cleanEmail,
+      password: params.password,
+      name: cleanName,
+      mustChangePassword: !!params.mustChangePassword,
+      autoLogin: shouldLogin,
+    }),
   })
 
-  const shouldLogin = params.autoLogin ?? !pb.authStore.isValid
   if (shouldLogin) {
-    await pb.collection(COLLECTIONS.USERS).authWithPassword(cleanEmail, params.password)
+    setCurrentUser(data.user)
   }
 
-  return {
-    user: {
-      id: created.id,
-      email: (created as any).email || cleanEmail,
-      name: (created as any).name || cleanName,
-      must_change_password: !!(created as any).must_change_password,
-      created: created.created,
-      updated: created.updated,
-    },
-    recoveryKey: formatFullRecoveryKey(created.id, secret),
-  }
+  return data
 }
 
-/**
- * Finalise la première connexion d'un membre invité avec un mot de passe temporaire :
- * définit son nouveau mot de passe personnel, désactive `must_change_password`,
- * génère sa propre clé de secours et rafraîchit sa session.
- */
 export async function completeFirstLoginPasswordChange(
   newPassword: string,
-  oldTempPassword?: string
+  oldTempPassword?: string,
 ): Promise<{ user: AuthUser; recoveryKey: string }> {
-  const current = getCurrentUser()
-  if (!current) {
-    throw new Error('NOT_AUTHENTICATED')
-  }
-
-  const newSecret = generateRecoverySecret()
-  const payload: Record<string, any> = {
-    password: newPassword,
-    passwordConfirm: newPassword,
-    must_change_password: false,
-    recovery_key: newSecret,
-  }
-  if (oldTempPassword) {
-    payload.oldPassword = oldTempPassword
-  }
-
-  await pb.collection(COLLECTIONS.USERS).update(current.id, payload)
-  await pb.collection(COLLECTIONS.USERS).authWithPassword(current.email, newPassword)
-
-  const updatedUser = getCurrentUser()
-  if (!updatedUser) {
-    throw new Error('Authentication failed')
-  }
-
+  const data = await apiRequest<{ user: AuthUser; recoveryKey?: string }>(
+    '/api/auth/change-password',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        oldPassword: oldTempPassword,
+        newPassword,
+        completeFirstLogin: true,
+      }),
+    },
+  )
+  setCurrentUser(data.user)
   return {
-    user: updatedUser,
-    recoveryKey: formatFullRecoveryKey(current.id, newSecret),
+    user: data.user,
+    recoveryKey: data.recoveryKey ?? '',
   }
 }
 
-/**
- * Réinitialise le mot de passe d'un utilisateur sans serveur SMTP grâce à sa clé de secours.
- */
 export async function resetPasswordWithRecoveryKey(
   rawRecoveryKey: string,
-  newPassword: string
+  newPassword: string,
 ): Promise<void> {
-  const parsed = parseRecoveryKey(rawRecoveryKey)
-  if (!parsed) {
+  if (!parseRecoveryKey(rawRecoveryKey)) {
     throw new Error('INVALID_RECOVERY_KEY_FORMAT')
   }
-
-  await pb.collection(COLLECTIONS.USERS).update(parsed.userId, {
-    recovery_key: parsed.secret,
-    password: newPassword,
-    passwordConfirm: newPassword,
+  await apiRequest('/api/auth/recover', {
+    method: 'POST',
+    body: JSON.stringify({
+      recoveryKey: rawRecoveryKey,
+      newPassword,
+    }),
+    skipAuthClear: true,
   })
 }
 
-/**
- * Régénère une nouvelle clé de secours pour l'utilisateur actuellement connecté.
- */
 export async function regenerateRecoveryKey(): Promise<string> {
-  const current = getCurrentUser()
-  if (!current) {
-    throw new Error('NOT_AUTHENTICATED')
-  }
-  const newSecret = generateRecoverySecret()
-  await pb.collection(COLLECTIONS.USERS).update(current.id, {
-    recovery_key: newSecret,
+  const data = await apiRequest<{ recoveryKey: string }>('/api/auth/regenerate-recovery-key', {
+    method: 'POST',
+    body: JSON.stringify({}),
   })
-  return formatFullRecoveryKey(current.id, newSecret)
+  return data.recoveryKey
 }
 
-/**
- * Modifie le mot de passe de l'utilisateur connecté et maintient sa session active.
- */
 export async function changeCurrentUserPassword(
   oldPassword: string,
-  newPassword: string
+  newPassword: string,
 ): Promise<void> {
-  const current = getCurrentUser()
-  if (!current) {
-    throw new Error('NOT_AUTHENTICATED')
-  }
-  await pb.collection(COLLECTIONS.USERS).update(current.id, {
-    oldPassword,
-    password: newPassword,
-    passwordConfirm: newPassword,
+  const data = await apiRequest<{ user: AuthUser }>('/api/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ oldPassword, newPassword }),
   })
-  if (current.email) {
-    await pb.collection(COLLECTIONS.USERS).authWithPassword(current.email, newPassword)
-  }
+  setCurrentUser(data.user)
 }
 
-/**
- * Récupère la liste des comptes membres du foyer enregistrés dans PocketBase.
- */
 export async function fetchHouseholdUsers(): Promise<AuthUser[]> {
-  const records = await pb.collection(COLLECTIONS.USERS).getFullList({ sort: 'created' })
-  return records.map((r: any) => ({
-    id: r.id,
-    email: r.email || '',
-    name: r.name || '',
-    must_change_password: !!r.must_change_password,
-    created: r.created,
-    updated: r.updated,
-  }))
+  const data = await apiRequest<{ users: AuthUser[] }>('/api/auth/users', { method: 'GET' })
+  return data.users
 }
 
-/**
- * Déconnecte l'utilisateur courant.
- */
 export function logoutUser(): void {
-  pb.authStore.clear()
+  setCurrentUser(null)
+  void apiRequest('/api/auth/logout', {
+    method: 'POST',
+    body: JSON.stringify({}),
+    skipAuthClear: true,
+  }).catch(() => {
+    // ignore network errors during logout
+  })
 }

@@ -9,7 +9,6 @@ import {
   Sliders,
   List,
 } from 'lucide-react'
-import pb from '@/lib/pocketbase'
 import { useTranslation } from '@/i18n'
 
 export interface DataResetModalProps {
@@ -140,7 +139,7 @@ export default function DataResetModal({
             </span>
           </div>
           <p className="text-gray-500 dark:text-gray-400 text-[11px] leading-relaxed">
-            {t('reset.serverDesc', { url: pb.baseUrl })}
+            {t('reset.serverDesc', { url: window.location.origin })}
           </p>
           {pbStats.isOnline ? (
             <div className="pt-2 border-t border-gray-200 dark:border-gray-700 space-y-1 text-gray-700 dark:text-gray-300 font-mono text-[11px]">

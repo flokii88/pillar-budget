@@ -34,18 +34,17 @@ Ce document recense les décisions d'architecture, de sécurité et de produit a
 
 ## Décisions d'architecture
 
-### D5 — Service sidecar Node.js 20 / TypeScript (`banking-sidecar/`)
-- **Statut** : Actée (29/11/2026)
-- **Décision** : Implémenter le backend Open Banking dans un service dédié `banking-sidecar/` (Node.js 20+, TypeScript strict, Fastify, Zod, Pino) derrière Nginx (`/api/banking/*`), plutôt que dans PocketBase JSVM (`pb_hooks`).
-- **Justification** : Typage strict, écosystème éprouvé (`zod`, `jose`, `pino`, `fastify`), tests unitaires et d'intégration fiables (Vitest), réduction des risques d'erreurs d'API JSVM PocketBase (≥ 0.23).
-- **Communication** : Le front n'appelle jamais l'agrégateur directement. Il appelle `/api/banking/*` avec son jeton de session PocketBase (vérifié à chaque requête). Le sidecar accède à PocketBase via un compte de service dédié.
+### D5 — Backend unifié Node.js 20 / TypeScript / Fastify + SQLite (`server/`)
+- **Statut** : Mise à jour (28/12/2026 — remplace le sidecar séparé `banking-sidecar/` + PocketBase)
+- **Décision** : Implémenter le backend Pillar Budget (API REST métier, authentification par cookie `HttpOnly` + sessions SQLite, sauvegardes SQLite, migration PocketBase, service du front statique Vite et module Open Banking conditionnel) dans un **serveur unique `server/`** (Node.js 20+, TypeScript strict, Fastify, Zod, Pino, `better-sqlite3`).
+- **Justification** : Déploiement en **1 seul conteneur Docker** (`1 port, 1 volume /data`), suppression de la complexité PocketBase + Nginx + compte superuser, tout en conservant le typage strict, l'isolation logique du module bancaire et les tests T1–T13.
+- **Communication** : Le front n'appelle jamais l'agrégateur directement. Il appelle `/api/banking/*` sur la même origine avec son cookie de session `HttpOnly` (`pillar_session`), vérifié en SQLite à chaque requête. `bank_connections.secret_enc` reste chiffré AES-256-GCM et n'est jamais exposé par aucune route API.
 
 ### D6 — Feature flag désactivé par défaut et fail-fast au démarrage
-- **Statut** : Actée (01/12/2026 — Phase 0)
-- **Décision** : `BANKING_ENABLED=false` par défaut. Lorsque `BANKING_ENABLED=true`, le sidecar valide l'intégralité de sa configuration avec `zod` au démarrage et **refuse de démarrer** si :
+- **Statut** : Mise à jour (28/12/2026)
+- **Décision** : `BANKING_ENABLED=false` par défaut. Lorsque `BANKING_ENABLED=true`, le serveur valide l'intégralité de la configuration bancaire avec `zod` au démarrage et **refuse de démarrer** si :
   - `PUBLIC_BASE_URL` n'utilise pas `https://`,
   - `BANKING_ENCRYPTION_KEY` est absente ou invalide (doit être une clé hexadécimale de 64 caractères = 256 bits),
-  - la configuration PocketBase (URL + identifiants de service) est incomplète,
   - la configuration Enable Banking (`ENABLE_BANKING_APP_ID`, `ENABLE_BANKING_PRIVATE_KEY_PATH`, `ENABLE_BANKING_ENV`) est incomplète ou invalide.
 
 ### D7 — Module pur partagé de normalisation des transactions

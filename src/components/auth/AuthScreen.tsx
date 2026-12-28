@@ -15,16 +15,15 @@ import {
   Moon,
   Wifi,
   WifiOff,
-  Settings2,
   RefreshCw,
   ArrowLeft,
   Terminal,
-  ExternalLink,
+  Upload,
 } from 'lucide-react'
 import LogoIcon from '@/components/ui/LogoIcon'
 import { useStore } from '@/store/useStore'
 import { useTranslation } from '@/i18n'
-import pb, { updatePocketBaseUrl } from '@/lib/pocketbase'
+import { uploadPocketBaseMigration } from '@/lib/api'
 import { checkPocketBaseHealth } from '@/lib/sync'
 import {
   ServerAuthMode,
@@ -53,9 +52,9 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [isOnline, setIsOnline] = useState<boolean>(true)
   const [checkingServer, setCheckingServer] = useState<boolean>(true)
 
-  // Server URL editor
-  const [pbUrlInput, setPbUrlInput] = useState<string>(pb.baseUrl)
-  const [showUrlEditor, setShowUrlEditor] = useState<boolean>(false)
+  // PocketBase migration state (first-launch empty DB)
+  const [migratingPb, setMigratingPb] = useState(false)
+  const [migrationSuccessMsg, setMigrationSuccessMsg] = useState<string | null>(null)
 
   // Form states
   const [name, setName] = useState('')
@@ -85,7 +84,6 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     const online = await checkPocketBaseHealth()
     setIsOnline(online)
     if (!online) {
-      setShowUrlEditor(true)
       setCheckingServer(false)
       return
     }
@@ -110,10 +108,25 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     refreshServerState()
   }, [])
 
-  const handleSaveServerUrl = async () => {
-    updatePocketBaseUrl(pbUrlInput)
-    setShowUrlEditor(false)
-    await refreshServerState()
+  const handlePocketBaseFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setMigratingPb(true)
+    setError(null)
+    setMigrationSuccessMsg(null)
+    try {
+      const res = await uploadPocketBaseMigration(file)
+      setMigrationSuccessMsg(
+        `Migration PocketBase réussie (${res.counts.users} compte(s), ${res.counts.transactions} transaction(s)). Connectez-vous avec votre email et mot de passe habituels.`,
+      )
+      setServerMode('has_users')
+      setView('login')
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Échec de la migration PocketBase.')
+    } finally {
+      setMigratingPb(false)
+      e.target.value = ''
+    }
   }
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -215,7 +228,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       '====================================================',
       '',
       `Compte (Email) : ${email.trim().toLowerCase()}`,
-      `Serveur PocketBase : ${pb.baseUrl}`,
+      `Instance Pillar Budget : ${window.location.origin}`,
       `Clé de secours : ${generatedKey}`,
       '',
       'Conservez ce fichier en lieu sûr (ex: gestionnaire de mots de passe).',
@@ -307,7 +320,6 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     }
   }
 
-  const adminUrl = `${pb.baseUrl.replace(/\/$/, '')}/_/`
   const languages: { code: Language; label: string }[] = [
     { code: 'fr', label: 'FR' },
     { code: 'en', label: 'EN' },
@@ -632,34 +644,16 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     <p className="font-semibold text-gray-800 dark:text-gray-200">
                       {t('auth.lostKeyTitle')}
                     </p>
-                    <p className="leading-relaxed">{t('auth.lostKeyIntro')}</p>
-
-                    <div className="space-y-1">
-                      <p className="font-semibold text-gray-800 dark:text-gray-200">
-                        {t('auth.lostKeyStep1Title')}
-                      </p>
-                      <p className="leading-relaxed">
-                        {t('auth.lostKeyStep1Desc', { adminUrl })}
-                      </p>
-                      <a
-                        href={adminUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-primary-600 dark:text-primary-400 hover:underline font-medium mt-1"
-                      >
-                        <span>{adminUrl}</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-
+                    <p className="leading-relaxed">
+                      Si vous avez perdu votre mot de passe et votre clé de secours, exécutez la commande suivante sur votre serveur Docker pour générer un mot de passe temporaire :
+                    </p>
                     <div className="space-y-1.5 pt-1">
                       <p className="font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
                         <Terminal className="w-3.5 h-3.5 text-primary-500" />
-                        <span>{t('auth.lostKeyStep2Title')}</span>
+                        <span>Réinitialisation CLI (Docker)</span>
                       </p>
-                      <p className="leading-relaxed">{t('auth.lostKeyStep2Desc')}</p>
                       <pre className="p-2 rounded-lg bg-gray-900 text-gray-100 font-mono text-[11px] overflow-x-auto select-all">
-                        pocketbase superuser upsert admin@exemple.com NouveauMotDePasse123
+                        docker compose exec pillar-budget node dist/cli.js reset-password votre@email.com
                       </pre>
                     </div>
                   </div>
@@ -688,11 +682,36 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 </div>
               </div>
 
+              {migrationSuccessMsg && (
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-800 dark:text-emerald-300">
+                  {migrationSuccessMsg}
+                </div>
+              )}
+
               {/* Seamless transition reassurance banner when creating the 1st account */}
               {view === 'register' && (
-                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>{t('auth.setupBanner')}</span>
+                <div className="space-y-2">
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>{t('auth.setupBanner')}</span>
+                  </div>
+                  {serverMode === 'no_users' && (
+                    <label className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-dashed border-indigo-300 dark:border-indigo-700 bg-indigo-50/50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 text-xs font-medium cursor-pointer hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-all">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {migratingPb
+                          ? 'Migration PocketBase en cours...'
+                          : 'Déjà utilisateur PocketBase ? Importer pb_data/data.db'}
+                      </span>
+                      <input
+                        type="file"
+                        accept=".db,.sqlite,.sqlite3"
+                        disabled={migratingPb}
+                        onChange={handlePocketBaseFileImport}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
                 </div>
               )}
 
@@ -889,8 +908,8 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             </div>
           )}
 
-          {/* PocketBase Server Status & URL Config Footer */}
-          <div className="pt-4 border-t border-gray-100 dark:border-gray-800 space-y-2.5">
+          {/* Server Status Footer */}
+          <div className="pt-4 border-t border-gray-100 dark:border-gray-800">
             <div className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 truncate">
                 {checkingServer ? (
@@ -900,40 +919,18 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 ) : (
                   <WifiOff className="w-3.5 h-3.5 text-red-500 shrink-0" />
                 )}
-                <span>{t('auth.serverConfig')}</span>
-                <code className="font-mono text-gray-700 dark:text-gray-300 truncate">
-                  {pb.baseUrl}
-                </code>
+                <span>{isOnline ? 'Serveur Pillar Budget connecté' : 'Serveur Pillar Budget hors ligne'}</span>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setShowUrlEditor(!showUrlEditor)}
-                className="text-primary-600 dark:text-primary-400 hover:underline flex items-center gap-1 font-medium shrink-0 ml-2"
-              >
-                <Settings2 className="w-3 h-3" />
-                <span>{showUrlEditor ? t('common.close') : t('data.changeUrl')}</span>
-              </button>
-            </div>
-
-            {showUrlEditor && (
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="text"
-                  value={pbUrlInput}
-                  onChange={e => setPbUrlInput(e.target.value)}
-                  placeholder="http://127.0.0.1:8090"
-                  className="input text-xs py-1.5 flex-1"
-                />
+              {!isOnline && (
                 <button
                   type="button"
-                  onClick={handleSaveServerUrl}
-                  className="btn-primary text-xs py-1.5 px-3 shrink-0"
+                  onClick={refreshServerState}
+                  className="text-primary-600 dark:text-primary-400 hover:underline font-medium shrink-0 ml-2"
                 >
-                  {t('data.testValidate')}
+                  Réessayer
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       </div>

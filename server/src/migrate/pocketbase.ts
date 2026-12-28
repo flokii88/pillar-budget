@@ -147,6 +147,14 @@ export async function migrateFromPocketBaseFile(
     }
 
     const applyAll = targetDb.transaction(() => {
+      // Atomic TOCTOU-safe re-check inside transaction
+      const countInsideTx = targetDb.prepare('SELECT COUNT(id) AS c FROM users').get() as {
+        c: number
+      }
+      if (countInsideTx.c > 0) {
+        throw new Error('TARGET_DB_NOT_EMPTY: Target database already contains users')
+      }
+
       const insertUser = targetDb.prepare(
         `INSERT INTO users (id, email, password_hash, name, recovery_key_hash, must_change_password, created, updated)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,

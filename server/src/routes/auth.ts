@@ -69,6 +69,10 @@ function toPublicUser(row: UserRow): PublicAuthUser {
   }
 }
 
+// Constant dummy scrypt hash used to equalize timing when a user/email does not exist
+const DUMMY_SCRYPT_HASH =
+  'scrypt$16384$8$1$000102030405060708090a0b0c0d0e0f$' + '00'.repeat(64)
+
 export interface AuthRoutesDeps {
   db: SqliteDatabase
 }
@@ -120,19 +124,43 @@ export async function registerAuthRoutes(
       const recoveryKeyHash = await hashSecret(recoverySecret)
       const now = new Date().toISOString()
 
-      db.prepare(
-        `INSERT INTO users (id, email, password_hash, name, recovery_key_hash, must_change_password, created, updated)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        userId,
-        email,
-        passwordHash,
-        parsed.data.name,
-        recoveryKeyHash,
-        parsed.data.mustChangePassword ? 1 : 0,
-        now,
-        now,
-      )
+      // Atomic TOCTOU-safe check + insert inside a single SQLite transaction
+      const insertAtomic = db.transaction(() => {
+        const currentCount = (
+          db.prepare('SELECT COUNT(id) AS count FROM users').get() as { count: number }
+        ).count
+        if (currentCount > 0 && !currentUser) {
+          return 'FORBIDDEN' as const
+        }
+        const dup = db.prepare('SELECT id FROM users WHERE email = ?').get(email) as
+          | { id: string }
+          | undefined
+        if (dup) {
+          return 'CONFLICT' as const
+        }
+        db.prepare(
+          `INSERT INTO users (id, email, password_hash, name, recovery_key_hash, must_change_password, created, updated)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          userId,
+          email,
+          passwordHash,
+          parsed.data.name,
+          recoveryKeyHash,
+          parsed.data.mustChangePassword ? 1 : 0,
+          now,
+          now,
+        )
+        return 'OK' as const
+      })
+
+      const insertStatus = insertAtomic()
+      if (insertStatus === 'FORBIDDEN') {
+        return reply.code(403).send({ error: 'Registration requires an authenticated household user' })
+      }
+      if (insertStatus === 'CONFLICT') {
+        return reply.code(409).send({ error: 'Email already registered' })
+      }
 
       const created = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as UserRow
       const shouldLogin = parsed.data.autoLogin ?? isBootstrap
@@ -162,6 +190,7 @@ export async function registerAuthRoutes(
         | UserRow
         | undefined
       if (!user) {
+        await verifySecret(parsed.data.password, DUMMY_SCRYPT_HASH)
         return reply.code(401).send({ error: 'Invalid email or password' })
       }
 
@@ -199,7 +228,13 @@ export async function registerAuthRoutes(
     return { user: req.authUser }
   })
 
-  app.post('/api/auth/change-password', { preHandler: requireAuth }, async (req, reply) => {
+  app.post(
+    '/api/auth/change-password',
+    {
+      preHandler: requireAuth,
+      config: { rateLimit: { max: 15, timeWindow: '15 minutes' } },
+    },
+    async (req, reply) => {
     const parsed = ChangePasswordBodySchema.safeParse(req.body)
     if (!parsed.success) {
       return reply.code(400).send({ error: 'Invalid input', details: parsed.error.flatten() })
@@ -291,6 +326,7 @@ export async function registerAuthRoutes(
         | UserRow
         | undefined
       if (!user || !user.recovery_key_hash) {
+        await verifySecret(keyParts.secret, DUMMY_SCRYPT_HASH)
         return reply.code(401).send({ error: 'Invalid recovery key' })
       }
 

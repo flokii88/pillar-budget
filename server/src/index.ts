@@ -3,6 +3,7 @@ import { parseConfig, ConfigError } from './config.js'
 import { buildServer } from './server.js'
 import { openDatabase } from './db/connection.js'
 import { runMigrations } from './db/migrations.js'
+import { pruneExpiredSessions } from './auth/sessions.js'
 import { SqliteBankingRepository } from './db/sqliteBankingRepository.js'
 import { startBackupScheduler } from './backup/backupService.js'
 import { EnableBankingProvider } from './providers/enableBanking.js'
@@ -24,6 +25,7 @@ async function main(): Promise<void> {
 
   const db = openDatabase(config.databasePath)
   runMigrations(db)
+  pruneExpiredSessions(db)
 
   let provider: EnableBankingProvider | undefined
   const bankingRepo = new SqliteBankingRepository(db)

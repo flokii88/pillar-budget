@@ -45,13 +45,45 @@ export function buildServer(
     trustProxy: true,
   })
 
-  // Security headers (replacing nginx.conf)
+  // CSRF defense-in-depth on state-changing /api/* requests (protects HttpOnly cookie sessions)
+  app.addHook('onRequest', async (req, reply) => {
+    if (!req.url.startsWith('/api/')) return
+    const method = req.method.toUpperCase()
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return
+
+    const secFetchSite = req.headers['sec-fetch-site']
+    if (typeof secFetchSite === 'string' && secFetchSite.toLowerCase() === 'cross-site') {
+      return reply.code(403).send({ error: 'Cross-site request blocked (CSRF)' })
+    }
+
+    const origin = req.headers.origin
+    if (typeof origin === 'string' && origin.length > 0) {
+      const forwardedHost = req.headers['x-forwarded-host']
+      const expectedHost = (
+        typeof forwardedHost === 'string' ? forwardedHost.split(',')[0]?.trim() : req.headers.host
+      )?.toLowerCase()
+      try {
+        const originHost = new URL(origin).host.toLowerCase()
+        if (expectedHost && originHost !== expectedHost) {
+          return reply.code(403).send({ error: 'Origin mismatch (CSRF)' })
+        }
+      } catch {
+        return reply.code(403).send({ error: 'Invalid Origin header (CSRF)' })
+      }
+    }
+  })
+
+  // Security headers (replacing nginx.conf) & no-store on financial /api/* responses
   app.addHook('onSend', async (req, reply, payload) => {
     reply.header('X-Frame-Options', 'SAMEORIGIN')
     reply.header('X-Content-Type-Options', 'nosniff')
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin')
     reply.header('Permissions-Policy', 'geolocation=(), microphone=(), camera=()')
     reply.header('Content-Security-Policy', CSP_HEADER)
+    if (req.url.startsWith('/api/')) {
+      reply.header('Cache-Control', 'no-store, private')
+      reply.header('Pragma', 'no-cache')
+    }
     if (isSecureRequest(req)) {
       reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
     }

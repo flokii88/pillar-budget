@@ -16,6 +16,15 @@ function formatDateYmd(date: Date): string {
   return `${yyyy}-${mm}-${dd}`
 }
 
+function restrictFilePermissions(filePath: string): void {
+  try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename
+    fs.chmodSync(filePath, 0o600)
+  } catch {
+    // Best-effort on platforms where POSIX chmod is not enforced (e.g. Windows)
+  }
+}
+
 export async function createBackupSnapshot(
   db: SqliteDatabase,
   backupDir: string,
@@ -33,6 +42,7 @@ export async function createBackupSnapshot(
 
   try {
     await db.backup(tmpPath)
+    restrictFilePermissions(tmpPath)
     // eslint-disable-next-line security/detect-non-literal-fs-filename
     fs.renameSync(tmpPath, targetPath)
   } catch (err) {
@@ -69,6 +79,7 @@ export async function createTempBackupFile(db: SqliteDatabase): Promise<string> 
     `pillar-download-${crypto.randomBytes(8).toString('hex')}.db`,
   )
   await db.backup(tmpPath)
+  restrictFilePermissions(tmpPath)
   return tmpPath
 }
 

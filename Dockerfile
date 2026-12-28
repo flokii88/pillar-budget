@@ -1,5 +1,5 @@
 # Stage 1: Build Vite / React SPA
-FROM node:20-alpine AS frontend-builder
+FROM node:22-alpine AS frontend-builder
 
 WORKDIR /app
 
@@ -12,7 +12,7 @@ COPY src ./src
 RUN npm run build
 
 # Stage 2: Build unified Node.js / Fastify + SQLite server
-FROM node:20-alpine AS server-builder
+FROM node:22-alpine AS server-builder
 
 RUN apk add --no-cache python3 make g++
 
@@ -26,7 +26,7 @@ COPY server/src ./src
 RUN npm run build && npm prune --omit=dev
 
 # Stage 3: Single production runtime container (non-root)
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
@@ -47,6 +47,9 @@ COPY --from=frontend-builder --chown=node:node /app/dist ./public
 COPY --chown=node:node server/LICENSE ./LICENSE
 
 USER node
+
+# Verify native better-sqlite3 addon loads cleanly on target Node ABI
+RUN node -e "import('better-sqlite3').then((m) => { const db = new m.default(':memory:'); db.close(); })"
 
 EXPOSE 3000
 

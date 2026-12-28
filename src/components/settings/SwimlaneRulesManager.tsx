@@ -41,7 +41,7 @@ export default function SwimlaneRulesManager() {
           setNewCategory(fetchedCats[0].nom)
         }
       } catch (err: any) {
-        setPbError(err.message || 'PocketBase hors ligne')
+        setPbError(err.message || 'Serveur hors ligne')
       } finally {
         setLoading(false)
       }
@@ -89,7 +89,7 @@ export default function SwimlaneRulesManager() {
       setNewPattern('')
       await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.categorizationRules })
     } catch (err: any) {
-      setPbError(err.message || 'Erreur PocketBase')
+      setPbError(err.message || 'Erreur serveur')
     }
   }
 
@@ -115,7 +115,7 @@ export default function SwimlaneRulesManager() {
       setRules(prev => prev.map(r => (r.id === id ? saved : r)))
       setEditingId(null)
     } catch (err: any) {
-      setPbError(err.message || 'Erreur PocketBase')
+      setPbError(err.message || 'Erreur serveur')
     }
   }
 
@@ -124,7 +124,7 @@ export default function SwimlaneRulesManager() {
       await deleteCategorizationRulePB(id)
       setRules(prev => prev.filter(r => r.id !== id))
     } catch (err: any) {
-      setPbError(err.message || 'Erreur PocketBase')
+      setPbError(err.message || 'Erreur serveur')
     }
   }
 

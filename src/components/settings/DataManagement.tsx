@@ -111,7 +111,7 @@ export default function DataManagement() {
   const handleCleanDuplicates = async () => {
     const cleaned = await deduplicateTransactionsPB(txList)
     await invalidateAllBudgetQueries(queryClient)
-    showNotification(`${cleaned} transaction(s) en doublon ont été nettoyées dans PocketBase.`)
+    showNotification(`${cleaned} transaction(s) en doublon ont été nettoyées.`)
   }
 
   const handleOpenReset = async (type: 'transactions' | 'config' | 'all') => {
@@ -123,28 +123,28 @@ export default function DataManagement() {
     if (!resetModalType) return
 
     if (resetModalType === 'transactions') {
-      onProgress('Suppression des transactions sur PocketBase...')
+      onProgress('Suppression des transactions...')
       await clearPocketBaseTransactions(onProgress)
       await invalidateAllBudgetQueries(queryClient)
       setResetModalType(null)
-      showNotification('Toutes les transactions ont été supprimées de PocketBase.')
+      showNotification('Toutes les transactions ont été supprimées.')
     } else if (resetModalType === 'config') {
-      onProgress('Suppression des anciennes configurations sur PocketBase...')
+      onProgress('Suppression des anciennes configurations...')
       await clearPocketBaseConfigurations(onProgress)
-      onProgress('Restauration des réglages par défaut sur PocketBase...')
+      onProgress('Restauration des réglages par défaut...')
       await seedDefaultCategoriesAndTypesPB()
       await saveBudgetRulesPB(DEFAULT_BUDGET_RULES)
       await invalidateAllBudgetQueries(queryClient)
       setResetModalType(null)
-      showNotification('Configuration réinitialisée aux réglages par défaut sur PocketBase.')
+      showNotification('Configuration réinitialisée aux réglages par défaut.')
     } else if (resetModalType === 'all') {
-      onProgress('Nettoyage complet de PocketBase...')
+      onProgress('Nettoyage complet de la base de données...')
       await resetPocketBaseAllData((msg) => onProgress(msg))
       onProgress('Réinitialisation des types et catégories de base...')
       await seedDefaultCategoriesAndTypesPB()
       await invalidateAllBudgetQueries(queryClient)
       setResetModalType(null)
-      showNotification('Base PocketBase remise à zéro avec succès.')
+      showNotification('Base de données remise à zéro avec succès.')
     }
   }
 

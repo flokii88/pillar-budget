@@ -47,7 +47,7 @@ export default function CategoriesTypesManager() {
           setNewCatTypes([fetchedTypes[0].nom])
         }
       } catch (err: any) {
-        setPbError(err?.message || "Aucun serveur PocketBase n'est connecté.")
+        setPbError(err?.message || 'Serveur Pillar Budget non joignable.')
       } finally {
         setLoading(false)
       }

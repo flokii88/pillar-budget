@@ -48,7 +48,7 @@ export default function FixedExpensesManager() {
       })
       await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.budgetRules })
     } catch (err: any) {
-      setPbError(err.message || 'Erreur PocketBase')
+      setPbError(err.message || 'Erreur serveur')
     } finally {
       setSavingTolerance(false)
     }
@@ -82,7 +82,7 @@ export default function FixedExpensesManager() {
           setNewExp(prev => ({ ...prev, categorie: fetchedCats[0].nom }))
         }
       } catch (err: any) {
-        setPbError(err.message || 'PocketBase hors ligne')
+        setPbError(err.message || 'Serveur hors ligne')
       } finally {
         setLoading(false)
       }
@@ -152,7 +152,7 @@ export default function FixedExpensesManager() {
       setEditingId(null)
       setEditForm({})
     } catch (err: any) {
-      setPbError(err.message || 'Erreur PocketBase')
+      setPbError(err.message || 'Erreur serveur')
     }
   }
 
@@ -210,7 +210,7 @@ export default function FixedExpensesManager() {
       })
       setIsAdding(false)
     } catch (err: any) {
-      setPbError(err.message || 'Erreur PocketBase')
+      setPbError(err.message || 'Erreur serveur')
     }
   }
 
@@ -223,7 +223,7 @@ export default function FixedExpensesManager() {
       setExpenses(prev => prev.map(e => (e.id === id ? saved : e)))
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.fixedExpenses })
     } catch (err: any) {
-      setPbError(err.message || 'Erreur PocketBase')
+      setPbError(err.message || 'Erreur serveur')
     }
   }
 
@@ -233,7 +233,7 @@ export default function FixedExpensesManager() {
       setExpenses(prev => prev.filter(e => e.id !== id))
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.fixedExpenses })
     } catch (err: any) {
-      setPbError(err.message || 'Erreur PocketBase')
+      setPbError(err.message || 'Erreur serveur')
     }
   }
 
@@ -242,7 +242,7 @@ export default function FixedExpensesManager() {
   if (loading) {
     return (
       <div className="card p-5 flex items-center justify-center h-32 text-gray-400 text-sm">
-        Chargement des dépenses fixes depuis PocketBase…
+        Chargement des dépenses fixes…
       </div>
     )
   }
@@ -338,7 +338,7 @@ export default function FixedExpensesManager() {
             disabled={savingTolerance}
             onClick={() => saveToleranceToPB(toleranceInput)}
             className="btn-secondary text-xs py-1.5 px-2.5"
-            title="Enregistrer la marge dans PocketBase"
+            title="Enregistrer la marge"
           >
             {savingTolerance ? '...' : 'Appliquer'}
           </button>

@@ -5,6 +5,33 @@ All notable changes to **Pillar Budget** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-29
+
+### Added
+- **Unified Single-Container SQLite Architecture (`server/`)**:
+  - Replaced the 3-container stack (`pocketbase` + Nginx + `banking-sidecar`) with a single all-in-one Docker container (`node:22-alpine`, Fastify, `@fastify/static`, embedded `better-sqlite3` in WAL mode, port `3000`, volume `/data`).
+  - Automatic versioned SQLite migrations on startup (`users`, `sessions`, `transactions`, `fixed_expenses`, `budget_rules`, `categories`, `budget_types`, `categorization_rules`, `bank_connections`, `bank_accounts`).
+- **Hardened Authentication & Sessions**:
+  - Opaque SQLite-backed sessions with `HttpOnly; SameSite=Lax` cookies (`Secure` auto-enabled over HTTPS via `trustProxy: true`).
+  - `scrypt` (`node:crypto`) hashing for passwords and `BF-...` recovery keys, plus transparent `bcrypt → scrypt` re-hashing on first login for migrated PocketBase users.
+  - CSRF defense-in-depth (`Origin` / `Sec-Fetch-Site` validation), `Cache-Control: no-store` on `/api/*`, timing equalization on auth endpoints, atomic TOCTOU-safe bootstrap/migration transactions, and expanded Pino log redaction.
+- **Built-in SQLite Backups & CLI**:
+  - Automatic daily WAL-safe `.db` snapshots in `/data/backups/` with 7-day rolling retention (`BACKUP_RETENTION_DAYS=7`) and `0600` file permissions.
+  - 1-click `.db` backup download in **Settings → Data**.
+  - Admin CLI (`node dist/cli.js`): `reset-password <email>`, `restore <backup.db>`, and `migrate-from-pocketbase <data.db>`.
+- **PocketBase → SQLite Migration Engine**:
+  - Atomic 1-click UI import of `pb_data/data.db` on first launch (strictly locked with `409 Conflict` once a user exists) and matching CLI command, preserving IDs, passwords, recovery keys, transactions, rules, and Open Banking connections.
+- **TopBar Open Banking Status**:
+  - Replaced the old database connection pill in the TopBar with live Open Banking status and last sync timestamp.
+
+### Changed
+- Merged `banking-sidecar/` into `server/` as a conditional Fastify plugin backed directly by SQLite (`SqliteBankingRepository`), removing the need for PocketBase superuser credentials.
+- Simplified `SetupWizard` from 8 steps to 7 steps by removing the obsolete PocketBase connection step and updated all FR/EN UI labels and READMEs.
+- Simplified `docker-compose.yml` and GitHub Actions publish workflows to build and publish a single Docker image (`ghcr.io/flokii88/pillar-budget`).
+
+### Removed
+- `pocketbase` JS SDK dependency, `src/lib/pocketbase.ts`, PocketBase URL configuration UI, `nginx.conf`, and separate `pillar-budget-banking-sidecar` Docker image.
+
 ## [2.0.2] - 2026-12-14
 
 ### Changed

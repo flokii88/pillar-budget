@@ -4,9 +4,9 @@ Ce fichier définit les règles non négociables pour toute session de développ
 
 ## 1. Contexte technique
 
-- **Front-end** : React 18 + Vite + TypeScript + Zustand + React Query, servi par Nginx dans Docker.
-- **Base de données** : PocketBase (≥ 0.23, collection `_superusers`).
-- **Service bancaire** : `banking-sidecar/` (Node.js 20+, TypeScript strict, Fastify, Zod, Pino), derrière Nginx sous `/api/banking/*`, communiquant avec PocketBase via un compte de service.
+- **Front-end** : React 18 + Vite + TypeScript + Zustand + React Query, servi directement par le serveur Fastify unifié (`@fastify/static`) dans un **seul conteneur Docker**.
+- **Base de données** : SQLite embarqué (`better-sqlite3`, mode WAL, migrations SQL versionnées, volume `/data/pillar.db` + snapshots quotidiens dans `/data/backups/`).
+- **Backend unifié** : `server/` (Node.js 20+, TypeScript strict, Fastify, Zod, Pino) exposant `/api/*` (auth par cookie `HttpOnly` + sessions SQLite, CRUD métier, sauvegardes, migration PocketBase, et module Open Banking conditionnel sous `/api/banking/*`).
 - **Compatibilité** : l'import CSV existant reste le chemin de référence et ne doit **jamais** être régressé.
 
 ## 2. Décisions actées (ne pas remettre en cause)
@@ -17,7 +17,7 @@ Voir le détail et la traçabilité dans `docs/banking/DECISIONS.md` :
 2. **D2 — Comptes partagés par le foyer** : comptes bancaires et transactions visibles par tout le foyer. `bank_connections.owner` identifie uniquement le titulaire du consentement. Les tokens ne sont jamais exposés via l'API.
 3. **D3 — Opérations `booked` uniquement** : les opérations en attente (`pending`) sont exclues du MVP.
 4. **D4 — Option A (self-hosted, clés du foyer)** : chaque foyer enregistre sa propre application chez l'agrégateur (Enable Banking) derrière une interface `BankProvider`. Aucune clé partagée, aucune télémétrie, aucun service hébergé par le projet.
-5. **D5 — Sidecar Node.js/TypeScript** : la logique serveur bancaire vit dans `banking-sidecar/` (et non dans `pb_hooks`), avec logique pure partagée et testée.
+5. **D5 — Backend unifié Node.js/TypeScript + SQLite** : la logique serveur (API métier, auth, sauvegardes et module Open Banking conditionnel) vit dans `server/`, déployé dans un seul conteneur Docker.
 6. **Feature flag** : `BANKING_ENABLED=false` par défaut. Si activé (`true`), le sidecar **refuse de démarrer** sans HTTPS, sans clé de chiffrement valide ou sans configuration agrégateur valide.
 
 ## 3. Règles de sécurité non négociables

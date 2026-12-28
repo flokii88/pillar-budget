@@ -29,7 +29,6 @@ import {
   SUPPORTED_CURRENCIES,
 } from '@/lib/constants'
 import { useStore } from '@/store/useStore'
-import pb, { updatePocketBaseUrl } from '@/lib/pocketbase'
 import {
   saveBudgetRulesPB,
   saveCategoryPB,
@@ -85,8 +84,7 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
   // Navigation Étape 1 à 8
   const [currentStep, setCurrentStep] = useState<number>(1)
 
-  // ─── Step 1: PocketBase ─────────────────────────────────────────────────────
-  const [pbUrlInput, setPbUrlInput] = useState<string>(pb.baseUrl)
+  // ─── Step 2: Vérification serveur SQLite ────────────────────────────────────
   const [isTestingPb, setIsTestingPb] = useState<boolean>(false)
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({
     isOnline: false,
@@ -101,14 +99,12 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
 
   useEffect(() => {
     if (isOpen) {
-      setPbUrlInput(pb.baseUrl)
       checkPocketBaseHealth()
     }
   }, [isOpen])
 
   const handleTestPocketBase = async () => {
     setIsTestingPb(true)
-    updatePocketBaseUrl(pbUrlInput)
     const ok = await checkPocketBaseHealth()
     if (ok) {
       await invalidateAllBudgetQueries(queryClient)
@@ -632,19 +628,6 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
                   {t('wizard.pbUrlLabel')}
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2.5">
-                  <input
-                    type="url"
-                    value={pbUrlInput}
-                    onChange={e => setPbUrlInput(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        handleTestPocketBase()
-                      }
-                    }}
-                    placeholder="http://127.0.0.1:8090"
-                    className="input flex-1 font-mono text-sm"
-                  />
                   <button
                     type="button"
                     onClick={handleTestPocketBase}
@@ -655,16 +638,13 @@ export default function SetupWizard({ isOpen, onClose, onFinish }: SetupWizardPr
                     <span>{t('wizard.pbTestBtn')}</span>
                   </button>
                 </div>
-                <p className="text-xs text-gray-400">
-                  {t('wizard.pbDefaultHelp', { url: 'http://127.0.0.1:8090' })}
-                </p>
               </div>
 
               {syncStatus.isOnline ? (
                 <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 flex items-start gap-3 text-xs text-emerald-800 dark:text-emerald-200">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <div className="space-y-1">
-                    <p className="font-bold">{t('wizard.pbReadyTitle', { url: pb.baseUrl })}</p>
+                    <p className="font-bold">{t('wizard.pbReadyTitle', { url: window.location.origin })}</p>
                     <p>
                       {t('wizard.pbReadyDesc')}
                     </p>

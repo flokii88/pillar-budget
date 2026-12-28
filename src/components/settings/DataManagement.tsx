@@ -14,12 +14,12 @@ import {
   Scale,
   Wifi,
   WifiOff,
-  Settings2,
+  Download,
   Cloud,
 } from 'lucide-react'
 import { DEFAULT_BUDGET_RULES } from '@/lib/constants'
 import { countDuplicateTransactions } from '@/lib/utils'
-import pb, { updatePocketBaseUrl } from '@/lib/pocketbase'
+import { downloadDatabaseBackup } from '@/lib/api'
 import {
   subscribeSyncStatus,
   checkPocketBaseHealth,
@@ -71,8 +71,7 @@ export default function DataManagement() {
     error: null,
   })
 
-  const [pbUrlInput, setPbUrlInput] = useState(pb.baseUrl)
-  const [isEditingUrl, setIsEditingUrl] = useState(false)
+  const [downloadingBackup, setDownloadingBackup] = useState(false)
 
   const [notification, setNotification] = useState<{
     type: 'success' | 'info'
@@ -91,17 +90,22 @@ export default function DataManagement() {
   const reloadData = async () => {
     const online = await checkPocketBaseHealth()
     if (!online) {
-      showToast(`Aucun serveur PocketBase n'est connecté (${pb.baseUrl}).`, 'error')
+      showToast('Serveur Pillar Budget injoignable.', 'error')
       return
     }
     await invalidateAllBudgetQueries(queryClient)
   }
 
-  const handleSavePbUrl = async () => {
-    updatePocketBaseUrl(pbUrlInput)
-    setIsEditingUrl(false)
-    await reloadData()
-    showNotification(`URL PocketBase mise à jour : ${pb.baseUrl}`)
+  const handleDownloadBackup = async () => {
+    setDownloadingBackup(true)
+    try {
+      await downloadDatabaseBackup()
+      showNotification('Sauvegarde SQLite (.db) téléchargée avec succès.')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Échec du téléchargement', 'error')
+    } finally {
+      setDownloadingBackup(false)
+    }
   }
 
   const handleCleanDuplicates = async () => {
@@ -161,7 +165,7 @@ export default function DataManagement() {
             </div>
             <div>
               <h3 className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                Serveur PocketBase (Source unique)
+                Base de données SQLite embarquée
                 <span
                   className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
                     syncStatus.isOnline
@@ -172,56 +176,32 @@ export default function DataManagement() {
                   {syncStatus.isOnline ? 'Connecté' : 'Non connecté'}
                 </span>
               </h3>
-              <div className="flex items-center gap-2 text-xs text-gray-500 mt-0.5">
-                <span>
-                  URL :{' '}
-                  <code className="bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono text-gray-700 dark:text-gray-300">
-                    {pb.baseUrl}
-                  </code>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsEditingUrl(!isEditingUrl)}
-                  className="text-primary-600 dark:text-primary-400 hover:underline flex items-center gap-1 font-medium"
-                >
-                  <Settings2 className="w-3 h-3" />
-                  {isEditingUrl ? 'Fermer' : "Changer l'URL"}
-                </button>
-              </div>
-              {isEditingUrl && (
-                <div className="flex items-center gap-2 mt-2">
-                  <input
-                    type="text"
-                    value={pbUrlInput}
-                    onChange={(e) => setPbUrlInput(e.target.value)}
-                    placeholder="http://127.0.0.1:8090"
-                    className="text-xs px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 w-64"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSavePbUrl}
-                    className="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-all shadow-sm"
-                  >
-                    Tester & Valider
-                  </button>
-                </div>
-              )}
               <p className="text-xs text-gray-500 mt-1">
                 {syncStatus.isOnline
-                  ? 'Toutes vos données sont lues et enregistrées directement sur PocketBase, accessibles depuis tous vos appareils.'
-                  : `Serveur non joignable sur ${pb.baseUrl}. Vérifiez que PocketBase est démarré.`}
+                  ? 'Toutes vos données sont stockées dans SQLite (/data/pillar.db) avec snapshots automatiques quotidiens (rétention 7 jours).'
+                  : 'Serveur Pillar Budget non joignable. Vérifiez que votre conteneur est démarré.'}
               </p>
             </div>
           </div>
 
-          <button
-            onClick={reloadData}
-            disabled={syncStatus.isSyncing}
-            className="px-3.5 py-2 text-xs font-medium rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 transition-all shadow-sm disabled:opacity-40"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncStatus.isSyncing ? 'animate-spin' : ''}`} />
-            Rafraîchir PocketBase
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={handleDownloadBackup}
+              disabled={!syncStatus.isOnline || downloadingBackup}
+              className="px-3.5 py-2 text-xs font-medium rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 transition-all shadow-sm disabled:opacity-40"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {downloadingBackup ? 'Export...' : 'Télécharger (.db)'}
+            </button>
+            <button
+              onClick={reloadData}
+              disabled={syncStatus.isSyncing}
+              className="px-3.5 py-2 text-xs font-medium rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 transition-all shadow-sm disabled:opacity-40"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncStatus.isSyncing ? 'animate-spin' : ''}`} />
+              Rafraîchir
+            </button>
+          </div>
         </div>
       </div>
 

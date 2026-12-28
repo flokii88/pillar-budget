@@ -6,7 +6,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { subscribeSyncStatus, checkPocketBaseHealth, SyncStatus } from '@/lib/sync'
 import { useTransactions, invalidateAllBudgetQueries } from '@/lib/queries'
 import { showToast } from '@/components/ui/Toaster'
-import pb from '@/lib/pocketbase'
 import { useTranslation } from '@/i18n'
 
 export default function TopBar() {
@@ -39,7 +38,7 @@ export default function TopBar() {
   const handleManualSync = async () => {
     const online = await checkPocketBaseHealth()
     if (!online) {
-      showToast(t('topbar.pbNotConnected', { url: pb.baseUrl }), 'error')
+      showToast(t('topbar.pbNotConnected', { url: window.location.origin }), 'error')
       return
     }
     await invalidateAllBudgetQueries(queryClient)
@@ -94,8 +93,8 @@ export default function TopBar() {
           }`}
           title={
             syncStatus.isOnline
-              ? t('topbar.onlineTitle', { url: pb.baseUrl })
-              : t('topbar.offlineTitle', { url: pb.baseUrl })
+              ? t('topbar.onlineTitle', { url: window.location.origin })
+              : t('topbar.offlineTitle', { url: window.location.origin })
           }
         >
           {syncStatus.isSyncing ? (

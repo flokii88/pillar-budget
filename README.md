@@ -9,7 +9,7 @@
   </p>
 </div>
 
-**Pillar Budget** is a self-hostable Progressive Web App (PWA) for family and personal budget management, built around the **55 / 25 / 20** budgeting method (Essential, Leisure, Savings) and powered by **PocketBase** for complete ownership of your financial data.
+**Pillar Budget** is a self-hostable Progressive Web App (PWA) for family and personal budget management, built around the **55 / 25 / 20** budgeting method (Essential, Leisure, Savings) and powered by an **embedded SQLite database in a single Docker container** for complete ownership of your financial data.
 
 ---
 
@@ -29,95 +29,65 @@ I have tried countless budgeting apps over the years, yet I could never find all
 
 ## 📋 Prerequisites (Docker Installation)
 
-To deploy **Pillar Budget** and its **PocketBase** database using Docker, you only need:
+To deploy **Pillar Budget** using Docker, you only need:
 
 - **Docker Engine** (v20.10+) and **Docker Compose** (v2+) installed on your machine, NAS, or server.
-- Two available ports on your host (by default):
-  - `8090` for the **PocketBase** API and Admin UI.
-  - `3000` for the **Pillar Budget** web interface.
+- One available port on your host (default: `3000`).
 
-*(Optional: Node.js 18+ and Git are only required if you want to run or build the project locally from source).*
+*(Optional: Node.js 20+ and Git are only required if you want to run or build the project locally from source).*
 
 ---
 
-## 🚀 Installation Guide
+## 🚀 Installation Guide (1 Container, Zero Setup)
 
-Installation takes place in two steps: setting up **PocketBase** (database), followed by launching **Pillar Budget** (front-end application).
+Pillar Budget runs as a **single all-in-one container** serving the web UI, REST API, embedded SQLite database (`/data/pillar.db`), daily automatic backups (`/data/backups/`, 7-day retention), and optional Open Banking module.
 
-### Step 1: Install and Configure PocketBase
+### Step 1: Launch Pillar Budget with Docker Compose
 
-Pillar Budget relies on **PocketBase** to store your transactions, budget rules, categories, fixed expenses, and household user accounts.
-
-#### A. Start PocketBase
-Create or add the `pocketbase` service in your `docker-compose.yml`:
+Use the repository's [`docker-compose.yml`](./docker-compose.yml):
 
 ```yaml
 services:
-  pocketbase:
-    image: ghcr.io/muchobien/pocketbase:latest
-    container_name: pillar-budget-pocketbase
+  pillar-budget:
+    image: ghcr.io/flokii88/pillar-budget:latest
+    container_name: pillar-budget
     restart: unless-stopped
     ports:
-      - "8090:8090"
+      - "${PILLAR_BUDGET_PORT:-3000}:3000"
     volumes:
-      - ./pb_data:/pb_data
-      - ./pb_migrations:/pb_migrations
-    command:
-      - --dir=/pb_data
-      - --migrationsDir=/pb_migrations
-      - --http=0.0.0.0:8090
+      - pillar_data:/data
+
+volumes:
+  pillar_data:
 ```
 
-Start the PocketBase container:
+Start the container:
 ```bash
-docker compose up -d pocketbase
+docker compose up -d
 ```
-*(Non-Docker alternative: you can also run the PocketBase binary directly with `pocketbase serve --http=0.0.0.0:8090 --migrationsDir=./pb_migrations`).*
 
-#### B. Create the PocketBase Admin Account
-1. Open the PocketBase Admin UI in your browser: **`http://<YOUR-SERVER-IP>:8090/_/`** (or `http://127.0.0.1:8090/_/` locally).
-2. Create your PocketBase super-admin account on first launch.
+Open **`http://<YOUR-SERVER-IP>:3000`** (or `http://localhost:3000`) and create your first household account — or import your existing PocketBase `pb_data/data.db` directly from the welcome screen!
 
-#### C. Import the Collections Schema (`pb_schema.json`)
-If automatic migrations (`pb_migrations`) were not mounted, you can import the database schema in 3 clicks:
-1. In the PocketBase Admin UI, go to **Settings (⚙️) → Import collections**.
-2. Click **Load from JSON file** and select the `pb_schema.json` file located in the repository.
-3. Click **Review** and confirm the import to automatically create all collections (`transactions`, `fixed_expenses`, `budget_rules`, `categories`, `budget_types`, `categorization_rules`, `users`, `app_status`).
+### Migrating from PocketBase
+- **From the UI (recommended)**: on first launch (empty database), click **« Importer pb_data/data.db »** and select your PocketBase `data.db` file. Your accounts, passwords, recovery keys, transactions, rules, and bank connections are migrated automatically.
+- **From the CLI**:
+  ```bash
+  docker compose run --rm -v /path/to/pb_data:/import:ro pillar-budget \
+    node dist/cli.js migrate-from-pocketbase /import/data.db
+  ```
 
----
-
-### Step 2: Install and Launch Pillar Budget (and its optional Open Banking sidecar)
-
-Once PocketBase is up and running, you can deploy **Pillar Budget** and its **Open Banking sidecar** using the official pre-built Docker images (`ghcr.io/flokii88/pillar-budget:latest` and `ghcr.io/flokii88/pillar-budget-banking-sidecar:latest`), or directly use the repository's [`docker-compose.yml`](./docker-compose.yml):
-
-1. **Add `pillar-budget` and `banking-sidecar` to your `docker-compose.yml`**:
-   ```yaml
-   services:
-     pillar-budget:
-       image: ghcr.io/flokii88/pillar-budget:latest
-       container_name: pillar-budget
-       restart: unless-stopped
-       ports:
-         - "${PILLAR_BUDGET_PORT:-3000}:80"
-       depends_on:
-         banking-sidecar:
-           condition: service_healthy
-
-     banking-sidecar:
-       image: ghcr.io/flokii88/pillar-budget-banking-sidecar:latest
-       container_name: pillar-budget-banking-sidecar
-       restart: unless-stopped
-       env_file:
-         # Disabled by default (BANKING_ENABLED=false) when .env.banking is absent
-         - path: .env.banking
-           required: false
-       environment:
-         - HOST=0.0.0.0
-         - PORT=3001
-       volumes:
-         - ${ENABLE_BANKING_PRIVATE_KEY_HOST_PATH:-/dev/null}:/run/secrets/enable_banking_private.pem:ro
-       expose:
-         - "3001"
+### Backups, Restore & Password Recovery CLI
+- **Automatic daily snapshots**: clean WAL-safe SQLite snapshots are created daily in `/data/backups/` (7-day retention, configurable via `BACKUP_RETENTION_DAYS`).
+- **Manual download**: go to **Settings → Data** and click **Download (.db)**.
+- **Restore**: stop the container, then run:
+  ```bash
+  docker compose run --rm -v /path/to/backup:/backup:ro pillar-budget \
+    node dist/cli.js restore /backup/pillar-2026-12-28.db
+  ```
+- **Last-resort password reset** (if both password and `BF-...` recovery key are lost):
+  ```bash
+  docker compose exec pillar-budget node dist/cli.js reset-password your@email.com
+  ```
        security_opt:
          - no-new-privileges:true
        read_only: true

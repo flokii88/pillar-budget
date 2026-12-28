@@ -1,5 +1,3 @@
-import pb from '@/lib/pocketbase'
-
 export interface BankingStatus {
   enabled: boolean
   provider?: string
@@ -41,21 +39,12 @@ export interface BankingSyncResponse {
   errors: string[]
 }
 
-function getAuthHeaders(): Record<string, string> {
-  const token = pb.authStore.token || ''
-  return token
-    ? {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      }
-    : { 'Content-Type': 'application/json' }
-}
-
 async function requestBanking<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, {
     ...init,
+    credentials: 'include',
     headers: {
-      ...getAuthHeaders(),
+      'Content-Type': 'application/json',
       ...(init.headers as Record<string, string> | undefined),
     },
   })

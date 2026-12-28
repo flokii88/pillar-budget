@@ -34,6 +34,7 @@ export default function App() {
   const { t, language } = useTranslation()
   const queryClient = useQueryClient()
 
+  const [isCheckingSession, setIsCheckingSession] = useState(true)
   const [isSessionReady, setIsSessionReady] = useState<boolean>(() => {
     const u = getCurrentUser()
     return !!u && !u.must_change_password
@@ -97,10 +98,9 @@ export default function App() {
       }
     })
 
-    // Refresh existing session if present at startup
-    const initialUser = getCurrentUser()
-    if (initialUser && !initialUser.must_change_password) {
-      refreshAuthSession().then(user => {
+    // Always verify HttpOnly session cookie on startup
+    refreshAuthSession()
+      .then(user => {
         if (user && !user.must_change_password) {
           setIsSessionReady(true)
           initializeAuthenticatedWorkspace()
@@ -108,7 +108,9 @@ export default function App() {
           setIsSessionReady(false)
         }
       })
-    }
+      .finally(() => {
+        setIsCheckingSession(false)
+      })
 
     // Listen for setup wizard trigger (from Settings, Dashboard, etc.)
     const handleOpenWizard = () => setShowSetupWizard(true)
@@ -132,6 +134,14 @@ export default function App() {
       await invalidateAllBudgetQueries(queryClient)
     }
     setRetrying(false)
+  }
+
+  if (isCheckingSession) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950">
+        <RefreshCw className="w-6 h-6 animate-spin text-indigo-500" />
+      </div>
+    )
   }
 
   if (!isSessionReady) {

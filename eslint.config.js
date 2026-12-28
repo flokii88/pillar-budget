@@ -9,7 +9,7 @@ export default tseslint.config(
     ignores: [
       'dist/**',
       'node_modules/**',
-      'banking-sidecar/**',
+      'server/**',
       'pb_migrations/**',
       '*.config.js',
     ],

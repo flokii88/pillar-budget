@@ -22,9 +22,11 @@ describe('parseConfig', () => {
   it('defaults to BANKING_ENABLED=false and starts without secrets', () => {
     const cfg = parseConfig({})
     expect(cfg.bankingEnabled).toBe(false)
-    expect(cfg.port).toBe(3001)
+    expect(cfg.port).toBe(3000)
     expect(cfg.host).toBe('0.0.0.0')
     expect(cfg.logLevel).toBe('info')
+    expect(cfg.databasePath).toBe('/data/pillar.db')
+    expect(cfg.backupRetentionDays).toBe(7)
   })
 
   it('accepts a valid enabled configuration (SANDBOX)', () => {
@@ -100,10 +102,13 @@ describe('parseConfig', () => {
     ).toThrow(ConfigError)
   })
 
-  it('T12: refuses to start when PocketBase service credentials are missing', () => {
-    const missingPb = { ...VALID_ENABLED_ENV }
-    delete missingPb.POCKETBASE_ADMIN_PASSWORD
-    expect(() => parseConfig(missingPb)).toThrow(ConfigError)
+  it('does not require PocketBase credentials when BANKING_ENABLED=true (unified SQLite backend)', () => {
+    const envWithoutPb = { ...VALID_ENABLED_ENV }
+    delete envWithoutPb.POCKETBASE_URL
+    delete envWithoutPb.POCKETBASE_ADMIN_EMAIL
+    delete envWithoutPb.POCKETBASE_ADMIN_PASSWORD
+    const cfg = parseConfig(envWithoutPb)
+    expect(cfg.bankingEnabled).toBe(true)
   })
 
   it('never leaks secret values in ConfigError messages', () => {

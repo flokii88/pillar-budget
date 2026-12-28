@@ -24,7 +24,6 @@ import {
   registerHouseholdUser,
   logoutUser,
 } from '@/lib/auth'
-import pb from '@/lib/pocketbase'
 import { useTranslation } from '@/i18n'
 
 export type SecurityTab = 'account' | 'household'
@@ -118,7 +117,7 @@ export default function SecurityManager({ activeTab = 'account' }: SecurityManag
       '====================================================',
       '',
       `Compte (Email) : ${email}`,
-      `Serveur PocketBase : ${pb.baseUrl}`,
+      `Instance Pillar Budget : ${window.location.origin}`,
       `Clé de secours : ${key}`,
       '',
       'Conservez ce fichier en lieu sûr (ex: gestionnaire de mots de passe).',

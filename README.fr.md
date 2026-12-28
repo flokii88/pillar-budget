@@ -19,7 +19,7 @@
   </p>
 </div>
 
-**Pillar Budget** est une application web (PWA) auto-hébergeable de gestion de budget familial et personnel, fondée sur la méthode **55 / 25 / 20** (Essentiel, Loisirs, Épargne). Elle fonctionne dans **un seul conteneur Docker tout-en-un** avec une **base de données SQLite embarquée**, des sauvegardes automatiques quotidiennes, un accès foyer multi-utilisateurs, l'import CSV et une synchronisation Open Banking optionnelle en lecture seule.
+**Pillar Budget** est une application web (PWA) auto-hébergeable de gestion de budget familial et personnel, inspirée de la méthode **50 / 30 / 20** (avec une répartition personnalisable **55 / 25 / 20** par défaut : Essentiel, Loisirs, Épargne). Elle fonctionne dans **un seul conteneur Docker tout-en-un** avec une **base de données SQLite embarquée**, des sauvegardes automatiques quotidiennes, un accès foyer multi-utilisateurs, l'import CSV et une synchronisation Open Banking optionnelle en lecture seule.
 
 ---
 
@@ -31,9 +31,11 @@
 
 ## 💡 Pourquoi j'ai créé ce projet
 
-J'ai utilisé beaucoup d'applications de gestion de budget au fil des années, mais je n'ai jamais réussi à trouver l'ensemble des fonctionnalités que j'attendais réunies au même endroit.
+Mon parcours dans le secteur de la **Finance en France** m'a permis de constater un paradoxe très répandu : presque tout le monde sait qu'il *faudrait* épargner, mais très peu de personnes savent concrètement *comment s'y prendre* — combien mettre de côté, où part réellement leur budget chaque mois, ou comment instaurer une routine simple et tenable sans se priver.
 
-**Excel** a longtemps fait le job — avec ses formules sur mesure et sa flexibilité — mais il montrait ses limites au quotidien (saisie fastidieuse, imports CSV répétitifs, ergonomie sur mobile). Avec l'avènement des **agents de code**, la porte s'est enfin ouverte pour moi qui suis **Product Designer** de métier : j'ai pu concevoir et donner vie à l'outil exact que j'avais en tête, pensé pour un usage réel, rapide et sans compromis sur l'expérience utilisateur.
+C'est ce constat qui m'a amené à m'intéresser à la méthode **50 / 30 / 20** (adaptable librement dans l'application, par exemple en **55 / 25 / 20**) : un cadre clair et accessible qui permet à chacun, quel que soit son niveau d'aisance avec les finances, de reprendre la main sur son budget et de transformer l'épargne en réflexe mensuel.
+
+J'ai testé beaucoup d'applications de budget au fil des années sans jamais trouver tous les bons outils réunis au même endroit. **Excel** a longtemps fait le job grâce à sa flexibilité, mais il montrait ses limites au quotidien (saisie fastidieuse, imports CSV répétitifs, ergonomie mobile). En tant que **Product Designer** de métier, l'avènement des **agents de code** m'a enfin permis de donner vie à l'outil exact que j'avais en tête : clair, rapide, auto-hébergé et pensé pour un usage réel au quotidien.
 
 ---
 
@@ -51,6 +53,41 @@ Tout est désormais réuni dans **1 seul conteneur** (`1 image · 1 port · 1 vo
 | **Auth & Sessions** | JWT dans `localStorage` | **Cookie `HttpOnly` + sessions SQLite + `scrypt`** |
 | **Sauvegardes** | Sauvegardes PocketBase manuelles | **Snapshots quotidiens propres (rétention 7 jours) + téléchargement `.db` en 1 clic** |
 | **Open Banking** | Sidecar séparé + identifiants superuser | **Module intégré conditionnel** (`BANKING_ENABLED=false` par défaut) |
+
+---
+
+## ✨ Fonctionnalités principales
+
+### 🧭 1. Assistant de configuration pas à pas (7 étapes)
+- Choix de la **langue**, de la **devise** (`€`, `$`, `£`, `CHF`, `¥`, etc.) et des **revenus cibles** du foyer (mode simple ou détaillé).
+- Répartition **Essentiel / Loisirs / Épargne** personnalisable (inspirée du **50 / 30 / 20**, réglée sur **55 / 25 / 20** par défaut).
+- Configuration des **enveloppes d'épargne**, **Catégories & Types** et **Dépenses fixes récurrentes**.
+
+### 📊 2. Tableau de bord analytique & jauges par pilier
+- **Cartes KPI mensuelles** : Revenus réels, Dépenses totales, Solde du mois et Épargne réelle.
+- **Jauges de budget** : barres de progression visuelles avec alerte immédiate en cas de dépassement.
+- **Suivi intelligent des dépenses fixes** : vue mensuelle des charges passées vs en attente, avec rapprochement automatique (mot-clé + tolérance de montant) ou pointage en 1 clic.
+- **Ventilation de l'épargne & graphique d'évolution sur 6 mois**.
+
+### ⚡ 3. Transactions mensuelles & rapprochement bancaire
+- **Édition rapide en ligne** directement dans le tableau (date, libellé, montant, type, catégorie).
+- **Exclusion en 1 clic** des virements internes ou remboursements exceptionnels.
+- **Rapprochement bancaire** pour comparer votre solde calculé avec votre solde bancaire réel.
+
+### 🏊‍♂️ 4. Import CSV & catégorisation automatique (Swimlanes)
+- **Mapping CSV universel** compatible avec n'importe quel export bancaire et détection des doublons avant import.
+- **Moteur de règles par mots-clés** (`NETFLIX`, `CARREFOUR`, `EDF`, …) avec application rétroactive en 1 clic.
+- **Vue Swimlanes Kanban** pour trier visuellement les opérations restantes.
+
+### 🔐 5. Foyer multi-utilisateurs & Sécurité renforcée
+- **Gestion du foyer sans SMTP** : invitation de membres avec changement de mot de passe forcé à la première connexion et récupération hors-ligne via clé `BF-...` hashée.
+- **Sécurité par conception** : cookies `HttpOnly; SameSite=Lax` (`Secure` auto-détecté en HTTPS), hashage `scrypt`, protection CSRF `Origin`/`Sec-Fetch-Site`, `Cache-Control: no-store` sur `/api/*`, redaction Pino des secrets, en-têtes CSP, conteneur non-root en lecture seule.
+- **Interface bilingue (FR / EN)**, thème Clair / Sombre, PWA installable sur mobile et desktop.
+
+### 🏦 6. Synchronisation Open Banking (Optionnelle)
+- **Synchronisation automatique en lecture seule** via **Enable Banking** (agrégateur agréé AISP), synchro automatique 2×/jour (`BANKING_SYNC_INTERVAL_HOURS=12`), synchro manuelle à la demande et indicateur d'état + date/heure de dernière synchro dans la barre supérieure.
+- **Déduplication CSV ↔ Banque** pour éviter les doublons lors de la transition depuis l'import CSV.
+- **Fail-fast & chiffré** : désactivé par défaut (`BANKING_ENABLED=false`) ; refuse de démarrer si activé sans HTTPS (`PUBLIC_BASE_URL`), clé 256 bits (`BANKING_ENCRYPTION_KEY`, AES-256-GCM) et configuration Enable Banking valide.
 
 ---
 
@@ -133,41 +170,6 @@ Vos données sont stockées dans `/data/pillar.db` (SQLite mode WAL), garantissa
   ```bash
   docker compose exec pillar-budget node dist/cli.js reset-password votre@email.com
   ```
-
----
-
-## ✨ Fonctionnalités principales
-
-### 🧭 1. Assistant de configuration pas à pas (7 étapes)
-- Choix de la **langue**, de la **devise** (`€`, `$`, `£`, `CHF`, `¥`, etc.) et des **revenus cibles** du foyer (mode simple ou détaillé).
-- Répartition **Essentiel / Loisirs / Épargne** personnalisable (**55 / 25 / 20** par défaut).
-- Configuration des **enveloppes d'épargne**, **Catégories & Types** et **Dépenses fixes récurrentes**.
-
-### 📊 2. Tableau de bord analytique & méthode 55 / 25 / 20
-- **Cartes KPI mensuelles** : Revenus réels, Dépenses totales, Solde du mois et Épargne réelle.
-- **Jauges 55 / 25 / 20** : barres de progression visuelles avec alerte immédiate en cas de dépassement.
-- **Suivi intelligent des dépenses fixes** : vue mensuelle des charges passées vs en attente, avec rapprochement automatique (mot-clé + tolérance de montant) ou pointage en 1 clic.
-- **Ventilation de l'épargne & graphique d'évolution sur 6 mois**.
-
-### ⚡ 3. Transactions mensuelles & rapprochement bancaire
-- **Édition rapide en ligne** directement dans le tableau (date, libellé, montant, type, catégorie).
-- **Exclusion en 1 clic** des virements internes ou remboursements exceptionnels.
-- **Rapprochement bancaire** pour comparer votre solde calculé avec votre solde bancaire réel.
-
-### 🏊‍♂️ 4. Import CSV & catégorisation automatique (Swimlanes)
-- **Mapping CSV universel** compatible avec n'importe quel export bancaire et détection des doublons avant import.
-- **Moteur de règles par mots-clés** (`NETFLIX`, `CARREFOUR`, `EDF`, …) avec application rétroactive en 1 clic.
-- **Vue Swimlanes Kanban** pour trier visuellement les opérations restantes.
-
-### 🔐 5. Foyer multi-utilisateurs & Sécurité renforcée
-- **Gestion du foyer sans SMTP** : invitation de membres avec changement de mot de passe forcé à la première connexion et récupération hors-ligne via clé `BF-...` hashée.
-- **Sécurité par conception** : cookies `HttpOnly; SameSite=Lax` (`Secure` auto-détecté en HTTPS), hashage `scrypt`, protection CSRF `Origin`/`Sec-Fetch-Site`, `Cache-Control: no-store` sur `/api/*`, redaction Pino des secrets, en-têtes CSP, conteneur non-root en lecture seule.
-- **Interface bilingue (FR / EN)**, thème Clair / Sombre, PWA installable sur mobile et desktop.
-
-### 🏦 6. Synchronisation Open Banking (Optionnelle)
-- **Synchronisation automatique en lecture seule** via **Enable Banking** (agrégateur agréé AISP), synchro automatique 2×/jour (`BANKING_SYNC_INTERVAL_HOURS=12`), synchro manuelle à la demande et indicateur d'état + date/heure de dernière synchro dans la barre supérieure.
-- **Déduplication CSV ↔ Banque** pour éviter les doublons lors de la transition depuis l'import CSV.
-- **Fail-fast & chiffré** : désactivé par défaut (`BANKING_ENABLED=false`) ; refuse de démarrer si activé sans HTTPS (`PUBLIC_BASE_URL`), clé 256 bits (`BANKING_ENCRYPTION_KEY`, AES-256-GCM) et configuration Enable Banking valide.
 
 ---
 

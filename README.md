@@ -19,7 +19,7 @@
   </p>
 </div>
 
-**Pillar Budget** is a self-hostable Progressive Web App (PWA) for family and personal budget management, built around the **55 / 25 / 20** budgeting method (Essential, Leisure, Savings). It runs as a **single all-in-one Docker container** with an **embedded SQLite database**, automatic daily backups, multi-user household access, CSV imports, and optional read-only Open Banking synchronization.
+**Pillar Budget** is a self-hostable Progressive Web App (PWA) for family and personal budget management, built around the **50 / 30 / 20** budgeting philosophy (defaulting to a customizable **55 / 25 / 20** split for Essential, Leisure, and Savings). It runs as a **single all-in-one Docker container** with an **embedded SQLite database**, automatic daily backups, multi-user household access, CSV imports, and optional read-only Open Banking synchronization.
 
 ---
 
@@ -31,9 +31,11 @@
 
 ## 💡 Why I Created This Project
 
-I have tried countless budgeting apps over the years, yet I could never find all the features I needed in one single place.
+Working in the **finance sector in France** gave me a firsthand look at a surprisingly common paradox: almost everyone knows they *should* save money, yet very few people actually know *how* to go about it in practice — how much to set aside, where their money really goes each month, or how to build a sustainable routine without feeling restricted.
 
-**Excel** did the job for a long time — thanks to its custom formulas and flexibility — but it quickly showed its limits in day-to-day use (tedious manual entry, repetitive CSV imports, poor mobile ergonomics). With the rise of **AI coding agents**, the door finally opened for me as a **Product Designer** by trade: I was able to design and bring to life the exact tool I had in mind, crafted for real-world daily use, fast workflows, and zero compromise on user experience.
+That observation is what drew me to the **50 / 30 / 20** method (adapted here with fully customizable pillars such as **55 / 25 / 20**): a simple, clear framework that empowers anyone — regardless of their financial background — to take control of their budget and turn saving into a concrete monthly habit.
+
+Over the years, I tried countless budgeting apps, yet I never found one that brought all the right tools together in one place. **Excel** did the job for a long time thanks to its flexibility, but it quickly showed its limits in daily life (tedious manual entry, repetitive CSV imports, poor mobile ergonomics). As a **Product Designer** by trade, the rise of **AI coding agents** finally opened the door to build the exact tool I had envisioned: clear, fast, self-hosted, and designed for real-world everyday use.
 
 ---
 
@@ -51,6 +53,41 @@ Everything is now unified into **1 single container** (`1 image · 1 port · 1 v
 | **Auth & Sessions** | `localStorage` JWT | **`HttpOnly` cookie + SQLite sessions + `scrypt`** |
 | **Backups** | Manual PocketBase backups | **Automatic daily WAL-safe snapshots (7-day retention) + 1-click UI `.db` download** |
 | **Open Banking** | Separate sidecar + superuser credentials | **Built-in conditional module** (`BANKING_ENABLED=false` by default) |
+
+---
+
+## ✨ Key Features
+
+### 🧭 1. Step-by-Step Onboarding Wizard (7 Steps)
+- **Language & Currency** (`€`, `$`, `£`, `CHF`, `¥`, etc.) and target household **income** (simple or detailed mode).
+- Custom **Essential / Leisure / Savings** ratios (inspired by **50 / 30 / 20**, defaulting to **55 / 25 / 20**).
+- **Savings buckets** (fixed amounts or percentages), **Categories & Types**, and recurring **Fixed Expenses**.
+
+### 📊 2. Analytical Dashboard & Pillar Gauges
+- **Monthly KPI Cards**: Actual Income, Total Expenses, Monthly Balance, and Actual Savings.
+- **Budget Pillar Gauges**: visual progress bars with instant under/over-budget indicators.
+- **Smart Fixed Expenses Tracker**: cleared vs pending bills with automatic matching (keyword + amount tolerance) or one-click reconciliation.
+- **Savings Allocation & 6-Month Cashflow Chart**.
+
+### ⚡ 3. Monthly Transactions & Bank Reconciliation
+- **Fast Inline Editing**: edit dates, labels, amounts, types, and categories directly in the table.
+- **One-Click Exclusion**: ignore internal transfers or exceptional reimbursements without skewing monthly KPIs.
+- **Bank Reconciliation**: compare calculated vs real bank balance to spot discrepancies immediately.
+
+### 🏊‍♂️ 4. CSV Import & Automated Swimlanes Categorization
+- **Universal CSV Mapping** with smart duplicate detection before import.
+- **Keyword Rule Engine** (`NETFLIX`, `CARREFOUR`, `EDF`, …) with one-click retroactive application.
+- **Kanban Swimlanes View** to visually sort and categorize remaining transactions.
+
+### 🔐 5. Multi-User Household & Hardened Security
+- **Shared Household Accounts**: invite members with forced password change on first login, zero-SMTP recovery via hashed `BF-...` keys.
+- **Security by Design**: `HttpOnly; SameSite=Lax` cookies (`Secure` auto-enabled on HTTPS), `scrypt` password & recovery-key hashing, `Origin`/`Sec-Fetch-Site` CSRF guard, `Cache-Control: no-store` on `/api/*`, Pino log redaction, CSP headers, non-root `read_only` Docker container.
+- **Bilingual & PWA**: English and French UI, Light/Dark mode, installable on mobile and desktop.
+
+### 🏦 6. Optional Open Banking Synchronization
+- **Read-Only Automated Sync** via **Enable Banking** (licensed AISP), twice-daily background sync (`BANKING_SYNC_INTERVAL_HOURS=12`), manual sync, and TopBar status badge with last sync timestamp.
+- **CSV ↔ Bank Deduplication**: automatically flags potential duplicates when switching from CSV to bank sync.
+- **Fail-Fast & Encrypted**: disabled by default (`BANKING_ENABLED=false`); refuses to start if enabled without HTTPS (`PUBLIC_BASE_URL`), a 256-bit `BANKING_ENCRYPTION_KEY` (AES-256-GCM), and valid Enable Banking credentials.
 
 ---
 
@@ -133,41 +170,6 @@ Your data lives in `/data/pillar.db` (SQLite WAL mode), shared seamlessly across
   ```bash
   docker compose exec pillar-budget node dist/cli.js reset-password user@example.com
   ```
-
----
-
-## ✨ Key Features
-
-### 🧭 1. Step-by-Step Onboarding Wizard (7 Steps)
-- **Language & Currency** (`€`, `$`, `£`, `CHF`, `¥`, etc.) and target household **income** (simple or detailed mode).
-- Custom **Essential / Leisure / Savings** ratios (**55 / 25 / 20** by default).
-- **Savings buckets** (fixed amounts or percentages), **Categories & Types**, and recurring **Fixed Expenses**.
-
-### 📊 2. Analytical Dashboard & 55 / 25 / 20 Method
-- **Monthly KPI Cards**: Actual Income, Total Expenses, Monthly Balance, and Actual Savings.
-- **55 / 25 / 20 Budget Gauges**: visual progress bars with instant under/over-budget indicators.
-- **Smart Fixed Expenses Tracker**: cleared vs pending bills with automatic matching (keyword + amount tolerance) or one-click reconciliation.
-- **Savings Allocation & 6-Month Cashflow Chart**.
-
-### ⚡ 3. Monthly Transactions & Bank Reconciliation
-- **Fast Inline Editing**: edit dates, labels, amounts, types, and categories directly in the table.
-- **One-Click Exclusion**: ignore internal transfers or exceptional reimbursements without skewing monthly KPIs.
-- **Bank Reconciliation**: compare calculated vs real bank balance to spot discrepancies immediately.
-
-### 🏊‍♂️ 4. CSV Import & Automated Swimlanes Categorization
-- **Universal CSV Mapping** with smart duplicate detection before import.
-- **Keyword Rule Engine** (`NETFLIX`, `CARREFOUR`, `EDF`, …) with one-click retroactive application.
-- **Kanban Swimlanes View** to visually sort and categorize remaining transactions.
-
-### 🔐 5. Multi-User Household & Hardened Security
-- **Shared Household Accounts**: invite members with forced password change on first login, zero-SMTP recovery via hashed `BF-...` keys.
-- **Security by Design**: `HttpOnly; SameSite=Lax` cookies (`Secure` auto-enabled on HTTPS), `scrypt` password & recovery-key hashing, `Origin`/`Sec-Fetch-Site` CSRF guard, `Cache-Control: no-store` on `/api/*`, Pino log redaction, CSP headers, non-root `read_only` Docker container.
-- **Bilingual & PWA**: English and French UI, Light/Dark mode, installable on mobile and desktop.
-
-### 🏦 6. Optional Open Banking Synchronization
-- **Read-Only Automated Sync** via **Enable Banking** (licensed AISP), twice-daily background sync (`BANKING_SYNC_INTERVAL_HOURS=12`), manual sync, and TopBar status badge with last sync timestamp.
-- **CSV ↔ Bank Deduplication**: automatically flags potential duplicates when switching from CSV to bank sync.
-- **Fail-Fast & Encrypted**: disabled by default (`BANKING_ENABLED=false`); refuses to start if enabled without HTTPS (`PUBLIC_BASE_URL`), a 256-bit `BANKING_ENCRYPTION_KEY` (AES-256-GCM), and valid Enable Banking credentials.
 
 ---
 

@@ -1,178 +1,177 @@
-# Guide de mise en place — Synchronisation bancaire avec Enable Banking
+# Setup Guide — Bank Synchronization with Enable Banking
 
-Ce guide explique étape par étape comment activer et configurer la synchronisation bancaire automatique dans **Pillar Budget** avec **Enable Banking**.
+This guide explains step by step how to enable and configure automatic bank synchronization in **Pillar Budget** (v3.0.0+) using **Enable Banking**.
 
 > [!IMPORTANT]
-> La synchronisation bancaire est **entièrement optionnelle** et **désactivée par défaut** (`BANKING_ENABLED=false`).  
-> L'import CSV reste toujours disponible et fonctionnel.  
-> Pillar Budget ne voit **jamais** vos identifiants bancaires : la connexion s'effectue en **lecture seule** (AISP) via une redirection sécurisée chez votre banque.
+> Bank synchronization is **completely optional** and **disabled by default** (`BANKING_ENABLED=false`).  
+> CSV import always remains available and fully functional.  
+> Pillar Budget **never** sees or stores your banking credentials: access is strictly **read-only** (AISP) via a secure redirect to your bank (SCA).
 
 ---
 
-## 1. Architecture & fonctionnement
+## 1. Architecture & How It Works
 
-Pillar Budget utilise une approche **100 % auto-hébergée (Option A)** : chaque foyer crée sa propre application gratuite chez Enable Banking et garde le contrôle exclusif de ses clés.
+Pillar Budget uses a **100% self-hosted approach (Option A)**: each household creates its own free application on Enable Banking and retains exclusive control over its keys. Since v3.0.0, the entire stack runs in a **single all-in-one Docker container** with an embedded SQLite database.
 
 ```
-Navigateur (Pillar Budget)
-   │  HTTPS (https://budget.votre-domaine.tld)
+Browser (Pillar Budget PWA)
+   │  HTTPS (https://budget.your-domain.tld)
    ▼
-Reverse Proxy HTTPS (Nginx Proxy Manager, Traefik, Caddy, Cloudflare Tunnel…)
-   │
+HTTPS Reverse Proxy (Caddy, Traefik, Nginx Proxy Manager, Cloudflare Tunnel…)
+   │  Forwards to http://pillar-budget:3000 (X-Forwarded-Proto: https)
    ▼
-Conteneur pillar-budget (Nginx :80)
-   ├── /                → Application React (PWA)
-   ├── /legal/privacy   → Politique de confidentialité (pour Enable Banking)
-   ├── /legal/terms     → Conditions d'utilisation (pour Enable Banking)
-   └── /api/banking/*   → Reverse proxy interne vers http://banking-sidecar:3001
-                              │
-                              ├── PocketBase (stockage chiffré AES-256-GCM des sessions + transactions)
-                              └── https://api.enablebanking.com (JWT signé avec votre clé RSA)
+Single container: pillar-budget (Node.js 22 / Fastify :3000)
+   ├── /                → React SPA (PWA) served by @fastify/static
+   ├── /legal/privacy   → Built-in Privacy Policy page (for Enable Banking)
+   ├── /legal/terms     → Built-in Terms of Service page (for Enable Banking)
+   ├── /api/*           → Business API, HttpOnly cookie sessions, backups
+   └── /api/banking/*   → Built-in Open Banking module (when BANKING_ENABLED=true)
+                             ├── Embedded SQLite (/data/pillar.db, WAL mode, AES-256-GCM encrypted sessions)
+                             └── https://api.enablebanking.com (RS256 JWT signed with your RSA private key)
 ```
 
-- **Chiffrement au repos** : les sessions bancaires sont chiffrées en **AES-256-GCM** avec votre `BANKING_ENCRYPTION_KEY` (conservée hors de `pb_data`).
-- **Auto-migration PocketBase** : au démarrage (quand `BANKING_ENABLED=true`), `banking-sidecar` crée automatiquement les collections `bank_connections` (accès superuser uniquement) et `bank_accounts`, et ajoute les champs bancaires à `transactions`.
-- **Opérations comptabilisées uniquement** : seules les opérations `booked` (passées en compte) sont synchronisées. Les opérations en attente (`pending`) sont ignorées.
+- **Encryption at rest**: banking session secrets (`bank_connections.secret_enc`) are encrypted with **AES-256-GCM** using your `BANKING_ENCRYPTION_KEY` (stored outside the `/data` volume) and are never exposed by any API endpoint.
+- **Zero-config SQLite schema**: versioned SQLite migrations run automatically on startup (`bank_connections`, `bank_accounts`, and banking columns on `transactions`).
+- **Booked transactions only**: only `booked` (cleared) transactions are synchronized. Pending operations (`pending`) are ignored.
 
 ---
 
-## 2. Prérequis
+## 2. Prerequisites
 
-1. **HTTPS obligatoire** : votre instance Pillar Budget doit être accessible via un nom de domaine en **HTTPS** (ex. `https://budget.exemple.fr`) derrière un reverse proxy (Caddy, Traefik, Nginx Proxy Manager, Cloudflare Tunnel…).  
-   *Le sidecar refuse volontairement de démarrer si `PUBLIC_BASE_URL` n'est pas en `https://`.*
-2. **PocketBase ≥ 0.23** accessible depuis le conteneur `banking-sidecar`, avec un compte superuser (`_superusers`).
-3. **Un compte développeur gratuit Enable Banking** : [https://enablebanking.com/cp/](https://enablebanking.com/cp/).
-4. **Isolation par foyer** : chaque foyer doit utiliser sa propre instance (base `pb_data`, sidecar et clé de chiffrement dédiés).
+1. **HTTPS is mandatory**: your Pillar Budget instance must be reachable over **HTTPS** (e.g. `https://budget.example.com`) behind a reverse proxy (Caddy, Traefik, Nginx Proxy Manager, Cloudflare Tunnel, etc.) that forwards `X-Forwarded-Proto: https` and `X-Forwarded-Host` to port `3000`.  
+   *The server intentionally refuses to start when `BANKING_ENABLED=true` if `PUBLIC_BASE_URL` does not start with `https://`.*
+2. **Docker Engine** (v20.10+) and **Docker Compose** (v2+).
+3. **A free Enable Banking developer account**: [https://enablebanking.com/cp/](https://enablebanking.com/cp/).
+4. **Per-household isolation**: each household must run its own dedicated `pillar-budget` instance (dedicated `/data` volume, encryption key, and Enable Banking application).
 
 ---
 
-## 3. Étape 1 — Créer l'application sur Enable Banking
+## 3. Step 1 — Create an Application on Enable Banking
 
-### Choisir entre `SANDBOX` et `PRODUCTION`
-- **`SANDBOX`** : idéal pour tester le flux complet avec des banques fictives sans toucher à vos vrais comptes.
-- **`PRODUCTION`** : requis pour connecter vos vrais comptes bancaires.
+### Choosing between `SANDBOX` and `PRODUCTION`
+- **`SANDBOX`**: ideal for testing the full flow with mock banks without touching real accounts.
+- **`PRODUCTION`**: required to connect your real bank accounts.
 
 > [!NOTE]
-> Chez Enable Banking, **une application `SANDBOX` ne peut pas être convertie en `PRODUCTION`**. Si vous commencez en `SANDBOX`, il faudra créer une seconde application dédiée pour passer en `PRODUCTION`.
+> On Enable Banking, **a `SANDBOX` application cannot be converted to `PRODUCTION`**. If you start in `SANDBOX`, you will need to create a second dedicated application for `PRODUCTION`.
 
-### Procédure dans le Control Panel Enable Banking
-1. Connectez-vous sur [https://enablebanking.com/cp/](https://enablebanking.com/cp/).
-2. Créez une nouvelle application (`SANDBOX` ou `PRODUCTION`).
-3. **Générez la paire de clés RSA 4096 bits** (directement depuis le Control Panel ou localement via OpenSSL) :
+### Steps in the Enable Banking Control Panel
+1. Sign in to [https://enablebanking.com/cp/](https://enablebanking.com/cp/).
+2. Create a new application (`SANDBOX` or `PRODUCTION`).
+3. **Generate a 4096-bit RSA key pair** (directly from the Control Panel or locally using OpenSSL):
    ```bash
    openssl genrsa -out enable_banking_private.pem 4096
    openssl req -new -x509 -key enable_banking_private.pem -out enable_banking_cert.pem -days 3650 -subj "/CN=pillar-budget"
    ```
-   - Importez le certificat public (`enable_banking_cert.pem`) dans Enable Banking (ou téléchargez la clé privée générée par Enable Banking).
-   - Stockez la clé privée `.pem` sur votre serveur **en dehors du dépôt Git et en dehors de `pb_data`**, par exemple :
+   - Upload the public certificate (`enable_banking_cert.pem`) to Enable Banking (or download the private key generated by Enable Banking).
+   - Store the private key `.pem` on your server **outside your Git repository and outside the `/data` volume**, for example:
      ```bash
      sudo mkdir -p /etc/pillar-budget/secrets
      sudo mv enable_banking_private.pem /etc/pillar-budget/secrets/enable_banking.pem
      sudo chmod 600 /etc/pillar-budget/secrets/enable_banking.pem
      ```
-4. **Renseignez l'URL de redirection (`redirect_urls`)** — doit correspondre **au caractère près** à votre domaine :
+     *(Note: the container runs as the non-root `node` user, UID `1000`. Make sure the mounted file is readable by UID `1000`, e.g. `chown 1000:1000` with `chmod 600`.)*
+4. **Set the redirect URL (`redirect_urls`)** — it must match your domain **character for character** (no trailing slash):
    ```
-   https://<votre-domaine>/api/banking/callback
+   https://<your-domain>/api/banking/callback
    ```
-5. **En mode `PRODUCTION` uniquement**, renseignez les champs complémentaires :
-   - **Description** : ex. *Usage personnel / suivi du budget familial auto-hébergé*.
-   - **GDPR Email** : votre adresse de contact.
-   - **Privacy Policy URL** : `https://<votre-domaine>/legal/privacy` *(page déjà intégrée dans Pillar Budget)*.
-   - **Terms of Service URL** : `https://<votre-domaine>/legal/terms` *(page déjà intégrée dans Pillar Budget)*.
-   *(Des modèles modifiables sont aussi disponibles dans `docs/banking/templates/`.)*
-6. **En mode `PRODUCTION` (accès gratuit / restreint)** : **ajoutez vos propres comptes/banques à la liste autorisée (whitelist)** dans le Control Panel Enable Banking. Aucun contrat B2B n'est nécessaire pour un usage personnel restreint à vos propres comptes.
-7. Notez votre **Application ID** (`kid`, au format UUID) affiché dans Enable Banking.
+5. **In `PRODUCTION` mode only**, fill in the additional fields:
+   - **Description**: e.g. *Personal / self-hosted family budget tracking*.
+   - **GDPR Email**: your contact email address.
+   - **Privacy Policy URL**: `https://<your-domain>/legal/privacy` *(built into Pillar Budget)*.
+   - **Terms of Service URL**: `https://<your-domain>/legal/terms` *(built into Pillar Budget)*.  
+   *(Editable Markdown templates are also available in [`templates/`](./templates/).)*
+6. **In `PRODUCTION` mode (free / restricted access)**: **whitelist your own bank accounts/institutions** in the Enable Banking Control Panel. No B2B contract is required for personal use restricted to your own accounts.
+7. Copy your **Application ID** (`kid`, UUID format) displayed in Enable Banking.
 
 ---
 
-## 4. Étape 2 — Configurer `.env.banking`
+## 4. Step 2 — Configure `.env.banking`
 
-1. Générez une clé de chiffrement aléatoire de 256 bits (64 caractères hexadécimaux) :
+1. Generate a random 256-bit encryption key (64 hexadecimal characters):
    ```bash
    openssl rand -hex 32
    ```
-2. Copiez le fichier modèle à la racine de votre dossier Docker Compose :
+2. Copy the template file next to your [`docker-compose.yml`](../../docker-compose.yml):
    ```bash
-   cp banking-sidecar/.env.example .env.banking
+   cp server/.env.example .env.banking
    chmod 600 .env.banking
    ```
-   *(Le fichier `.env.banking` est ignoré par Git — ne le commitez jamais.)*
+   *(The `.env.banking` file is ignored by Git — never commit it.)*
 
-3. Complétez `.env.banking` :
+3. Fill in `.env.banking`:
 
-| Variable | Obligatoire | Exemple | Description |
+| Variable | Required | Example | Description |
 | --- | :---: | --- | --- |
-| `BANKING_ENABLED` | Oui | `true` | Active la synchronisation bancaire (`false` par défaut). |
-| `PUBLIC_BASE_URL` | Oui | `https://budget.exemple.fr` | URL publique **HTTPS** de Pillar Budget (sans `/` final). |
-| `BANKING_ENCRYPTION_KEY` | Oui | `a1b2c3...` (64 car. hex) | Clé AES-256-GCM pour chiffrer les sessions en base. |
-| `POCKETBASE_URL` | Oui | `http://pocketbase:8090` | URL interne (ou locale) de PocketBase vue par le sidecar. |
-| `POCKETBASE_ADMIN_EMAIL` | Oui | `service@exemple.fr` | Email du compte superuser PocketBase. |
-| `POCKETBASE_ADMIN_PASSWORD` | Oui | `...` | Mot de passe du compte superuser PocketBase. |
-| `ENABLE_BANKING_ENV` | Oui | `PRODUCTION` | `SANDBOX` ou `PRODUCTION`. |
-| `ENABLE_BANKING_APP_ID` | Oui | `xxxxxxxx-xxxx-...` | Application ID (`kid`) fourni par Enable Banking. |
-| `ENABLE_BANKING_PRIVATE_KEY_PATH` | Oui | `/run/secrets/enable_banking_private.pem` | Chemin de la clé privée **dans le conteneur**. |
-| `BANKING_SYNC_INTERVAL_HOURS` | Non | `12` | Fréquence de synchro auto en heures (`1` à `168`, défaut `12` = 2×/jour). |
-| `LOG_LEVEL` | Non | `info` | Niveau de logs Pino (`info`, `warn`, `error`, `debug`). |
+| `BANKING_ENABLED` | Yes | `true` | Enables Open Banking synchronization (`false` by default). |
+| `PUBLIC_BASE_URL` | Yes | `https://budget.example.com` | Public **HTTPS** URL of Pillar Budget (no trailing `/`). |
+| `BANKING_ENCRYPTION_KEY` | Yes | `a1b2c3...` (64 hex chars) | 256-bit AES-256-GCM key used to encrypt banking sessions in SQLite. Keep outside `/data`. |
+| `ENABLE_BANKING_ENV` | Yes | `PRODUCTION` | `SANDBOX` or `PRODUCTION`. |
+| `ENABLE_BANKING_APP_ID` | Yes | `xxxxxxxx-xxxx-...` | Application ID (`kid`) from Enable Banking. |
+| `ENABLE_BANKING_PRIVATE_KEY_PATH` | Yes | `/run/secrets/enable_banking_private.pem` | Path to the RSA private key **inside the container**. |
+| `BANKING_SYNC_INTERVAL_HOURS` | No | `12` | Automatic background sync interval in hours (`1`–`168`, default `12` = twice a day). |
+| `LOG_LEVEL` | No | `info` | Pino log level (`fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`). |
 
-4. Indiquez le chemin de votre clé privée sur l'hôte dans un fichier `.env` (au même niveau que `docker-compose.yml`) :
+4. Set the host path to your RSA private key in a `.env` file next to `docker-compose.yml`:
    ```env
    ENABLE_BANKING_PRIVATE_KEY_HOST_PATH=/etc/pillar-budget/secrets/enable_banking.pem
    ```
 
 ---
 
-## 5. Étape 3 — Démarrer la stack & vérifier avec `doctor`
+## 5. Step 3 — Verify with `doctor` & Start the Container
 
-1. Téléchargez les images et démarrez **Pillar Budget** + **`banking-sidecar`** :
+1. Pull the latest image and run the built-in diagnostic CLI to validate your configuration (Zod env schema, HTTPS URL, 256-bit encryption key, RSA private key readability, and Enable Banking `/application` API check):
    ```bash
    docker compose pull
+   docker compose run --rm pillar-budget node dist/doctor.js
+   ```
+2. Once all checks pass, start Pillar Budget:
+   ```bash
    docker compose up -d
    ```
-2. Lancez l'outil de diagnostic intégré pour valider la configuration (HTTPS, clé de chiffrement, clé RSA, connexion PocketBase) :
+3. You can verify startup logs with:
    ```bash
-   docker compose exec banking-sidecar npm run doctor
+   docker compose logs -f pillar-budget
    ```
-   Si tout est vert, vous pouvez également vérifier les logs du sidecar :
-   ```bash
-   docker compose logs -f banking-sidecar
-   ```
-   Au premier démarrage, le sidecar applique automatiquement le schéma PocketBase (`bank_connections`, `bank_accounts`, champs bancaires de `transactions`) puis démarre le planificateur automatique.
+   On startup, Pillar Budget applies any pending SQLite migrations, starts the daily backup scheduler, and starts the automatic banking sync scheduler.
 
 ---
 
-## 6. Étape 4 — Connecter sa banque dans Pillar Budget
+## 6. Step 4 — Connect Your Bank in Pillar Budget
 
-1. Ouvrez Pillar Budget en **HTTPS** (`https://<votre-domaine>`) et connectez-vous.
-2. Allez dans **Paramètres → Synchronisation bancaire**.
-3. Cliquez sur **Connecter une banque**, sélectionnez votre pays puis votre établissement bancaire.
-4. Vous êtes redirigé vers votre banque pour l'authentification forte (**SCA**). Une fois validée, vous revenez automatiquement dans Pillar Budget.
-5. Vos comptes liés apparaissent :
-   - Vous pouvez lancer une **synchronisation manuelle** depuis la carte des comptes liés.
-   - Une **synchronisation automatique** tourne en arrière-plan **2 fois par jour** (toutes les 12h par défaut).
-   - Les opérations déjà importées par CSV sont rapprochées automatiquement pour éviter les doublons.
-   - Selon votre banque (DSP2), le consentement expire après **90 à 180 jours** : une bannière d'alerte s'affiche dans l'application **14 jours avant expiration** pour le renouveler en un clic.
+1. Open Pillar Budget over **HTTPS** (`https://<your-domain>`) and sign in.
+2. Go to **Settings → Bank accounts**.
+3. Select your **Country** and **Bank institution**, then click **Connect my bank**.
+4. You are redirected to your bank for Strong Customer Authentication (**SCA**). Once approved, you are redirected back to Pillar Budget automatically.
+5. Your linked accounts appear:
+   - You can trigger a manual sync anytime with **Sync now**.
+   - Automatic background sync runs **twice a day** (every 12 hours by default), and the top bar displays the live Open Banking status and last sync timestamp.
+   - Transactions already imported via CSV are automatically matched and flagged as potential duplicates for review.
+   - Depending on your bank (PSD2), consent expires after **90 to 180 days**: an alert banner appears **14 days before expiration** so you can renew it in one click.
 
 ---
 
-## 7. Dépannage (Troubleshooting)
+## 7. Troubleshooting
 
-| Symptôme | Cause probable & solution |
+| Symptom | Likely Cause & Solution |
 | --- | --- |
-| Le sidecar s'arrête immédiatement avec `PUBLIC_BASE_URL must use HTTPS` | Votre URL commence par `http://`. Utilisez un reverse proxy HTTPS et mettez `https://...` dans `.env.banking`. |
-| `EACCES` ou fichier clé privée introuvable dans le conteneur | Vérifiez `ENABLE_BANKING_PRIVATE_KEY_HOST_PATH` et les permissions du fichier `.pem` (le conteneur tourne en utilisateur non-root `node` ; si besoin `chmod 644` ou `chown` adapté sur un dossier restreint `chmod 700`). |
-| Erreur `redirect_url` lors de la redirection Enable Banking | L'URL déclarée dans Enable Banking doit être exactement `https://<votre-domaine>/api/banking/callback` (même protocole, même sous-domaine, sans `/` final). |
-| `/api/banking/callback` ou `/legal/privacy` affiche l'app React au lieu de répondre | Vérifiez que votre reverse proxy transmet bien `/api/banking/` et `/legal/` au conteneur `pillar-budget`, et videz le cache du Service Worker si vous venez de mettre à jour. |
-| Le bouton « Connecter une banque » n'apparaît pas | Vérifiez que `BANKING_ENABLED=true` est bien présent dans `.env.banking` et que `docker compose exec banking-sidecar npm run doctor` passe sans erreur. |
+| Container exits immediately with `PUBLIC_BASE_URL must use HTTPS` | Your URL starts with `http://`. Place Pillar Budget behind an HTTPS reverse proxy and set `PUBLIC_BASE_URL=https://...` in `.env.banking`. |
+| `EACCES` or `Unable to read Enable Banking private key` | Check `ENABLE_BANKING_PRIVATE_KEY_HOST_PATH` and file permissions. The container runs as non-root `node` (UID `1000`): run `chown 1000:1000 /etc/pillar-budget/secrets/enable_banking.pem && chmod 600 /etc/pillar-budget/secrets/enable_banking.pem`. |
+| `redirect_url` error during Enable Banking redirect | The redirect URL registered in Enable Banking must match `https://<your-domain>/api/banking/callback` exactly (same scheme, same subdomain, no trailing `/`). |
+| `/api/banking/callback` or `/legal/privacy` loads the React app instead | Ensure your reverse proxy forwards all paths (`/`, `/api/`, `/legal/`) to `http://pillar-budget:3000` without rewriting them, and clear the PWA Service Worker cache if you recently upgraded. |
+| "Bank synchronization is disabled" appears in Settings | Ensure `BANKING_ENABLED=true` is set in `.env.banking`, recreate the container (`docker compose up -d --force-recreate`), and verify with `docker compose exec pillar-budget node dist/doctor.js`. |
+| Session cookie not persisted or CSRF `403` behind reverse proxy | Make sure your reverse proxy forwards `X-Forwarded-Proto: https` and `Host` / `X-Forwarded-Host` headers to `pillar-budget:3000`. |
 
 ---
 
-## 8. Sécurité, rotation de clé & RGPD
+## 8. Security, Key Rotation & GDPR
 
-- **Rotation de `BANKING_ENCRYPTION_KEY`** :
-  1. Sauvegardez `pb_data`.
-  2. Déconnectez vos banques depuis Pillar Budget (les transactions existantes peuvent être conservées).
-  3. Générez une nouvelle clé (`openssl rand -hex 32`), mettez à jour `.env.banking` et redémarrez `banking-sidecar`.
-  4. Reconnectez vos banques : les comptes sont rattachés automatiquement via `identification_hash` sans doublon.
-- **Déconnexion & suppression (RGPD)** : le bouton **Déconnecter** révoque la session chez Enable Banking (lorsque la banque le supporte) et vous permet de supprimer les opérations importées par la banque (`source=bank`) si vous le souhaitez.
-- **Quotas bancaires** : les banques limitent généralement les appels automatiques à ~4 accès/jour/compte hors présence utilisateur (d'où la fréquence par défaut de 12h).
-- **Signalement de faille** : consultez [`SECURITY.md`](../../SECURITY.md).
+- **Rotating `BANKING_ENCRYPTION_KEY`**:
+  1. Back up your SQLite database (via **Settings → Data → Download (.db)** or from `/data/backups/`).
+  2. Disconnect your banks in Pillar Budget (**Settings → Bank accounts → Disconnect** — existing transactions can be kept).
+  3. Generate a new key (`openssl rand -hex 32`), update `.env.banking`, and recreate the container (`docker compose up -d --force-recreate pillar-budget`).
+  4. Reconnect your banks: existing accounts are re-linked automatically via `identification_hash` without creating duplicates.
+- **Disconnecting & purging data (GDPR)**: clicking **Disconnect** revokes the session at Enable Banking (when supported by the bank) and lets you optionally purge bank-imported transactions (`source=bank`) while keeping CSV and manual entries.
+- **Bank rate quotas**: banks generally restrict unattended automated requests to ~4 accesses/day/account (which is why the default sync interval is 12 hours).
+- **Reporting vulnerabilities**: see [`SECURITY.md`](../../SECURITY.md).
